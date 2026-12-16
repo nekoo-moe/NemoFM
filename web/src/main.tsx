@@ -90,6 +90,55 @@ function Icon({ path }: { path: string }) {
     </svg>
   );
 }
+function VideoScene({ scene, revision }: Pick<Station, "scene" | "revision">) {
+  const ref = React.useRef<HTMLVideoElement>(null);
+  const [portrait, setPortrait] = useState(
+    () => matchMedia("(orientation: portrait)").matches,
+  );
+  useEffect(() => {
+    const orientation = matchMedia("(orientation: portrait)");
+    const update = () => setPortrait(orientation.matches);
+    orientation.addEventListener("change", update);
+    return () => orientation.removeEventListener("change", update);
+  }, []);
+  useEffect(() => {
+    const video = ref.current!;
+    video.defaultMuted = video.muted = true;
+    const resume = () => {
+      if (video.paused && !video.error) void video.play().catch(() => {});
+    };
+    resume();
+    video.addEventListener("canplay", resume);
+    document.addEventListener("visibilitychange", resume);
+    const timer = window.setInterval(resume, 2000);
+    return () => {
+      video.removeEventListener("canplay", resume);
+      document.removeEventListener("visibilitychange", resume);
+      clearInterval(timer);
+    };
+  }, [portrait, scene, revision]);
+  const mobile = portrait && scene.startsWith("wallpapers/");
+  return (
+    <video
+      ref={ref}
+      key={scene + revision + portrait}
+      className="photo visible"
+      muted
+      loop
+      autoPlay
+      playsInline
+      poster="/rain.jpg"
+    >
+      {mobile && (
+        <source
+          type='video/webm; codecs="vp9"'
+          src={"/wallpapers/portrait/" + scene.slice(11) + ".webm?" + revision}
+        />
+      )}
+      <source src={"/" + scene + "?" + revision} />
+    </video>
+  );
+}
 function Scene({ s }: { s: Station }) {
   const scenes = ["rain", "amber", "dream", "transit"];
   const scene = s.scene;
@@ -110,15 +159,7 @@ function Scene({ s }: { s: Station }) {
         <img className="photo visible" src={"/" + scene} />
       )}
       {/\.(mp4|webm)$/.test(scene) && (
-        <video
-          className="photo visible"
-          muted
-          loop
-          autoPlay
-          playsInline
-          poster="/rain.jpg"
-          src={"/" + scene + "?" + s.revision}
-        />
+        <VideoScene scene={scene} revision={s.revision} />
       )}
       <div className="light" />
       <div className="shade" />

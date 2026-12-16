@@ -79,7 +79,7 @@
   .verse.centered {
     left: var(--edge);
     width: calc(100% - 2 * var(--edge));
-    top: 35.8%;
+    top: 44%;
   }
   .current {
     font-size: min(6.25vw, 4.05vh);
@@ -113,7 +113,7 @@
   .record {
     width: auto;
     right: var(--edge);
-    top: 56.8%;
+    top: 64%;
     height: 8.1%;
     bottom: auto;
     gap: 3vw;
@@ -148,7 +148,7 @@
   }
   aside,
   aside:has(.up:nth-child(5)) {
-    top: 67%;
+    top: 74%;
     bottom: auto;
     left: var(--edge);
     width: auto;
@@ -187,6 +187,21 @@
   .extra-request {
     top: calc(100% + 0.32vh);
     padding-top: 0.3vh;
+  }
+  /* Keep all five rows above the vote bar without moving the lyrics. */
+  aside:has(.up:nth-child(5)) {
+    top: 73.3%;
+    gap: 0.15vh;
+  }
+  aside:has(.up:nth-child(5)) .eyebrow {
+    margin-bottom: 0;
+  }
+  aside:has(.up:nth-child(5)) .up {
+    min-height: 2.5vh;
+  }
+  aside:has(.up:nth-child(5)) .up img {
+    width: 2.5vh;
+    height: 2.5vh;
   }
   footer {
     height: 9.4%;

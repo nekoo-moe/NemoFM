@@ -36,7 +36,7 @@ async function run() {
       return;
     }
     if (event === "viewers")
-      return emit(event, { count: Number(data.viewerCount || 0) });
+      return emit(event, { count: Number(data.total ?? data.viewerCount ?? 0) });
     const row = eventFor(event, data);
     if (row) emit(event, row);
   }

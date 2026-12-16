@@ -36,3 +36,18 @@ test("catalog prices, streak finalization and stable identities", () => {
   );
   assert.equal(eventFor("like", { ...data, count: 12, total: 4000 }).count, 12);
 });
+test("TikTok v3 chat and reactions retain the same viewer identity", () => {
+  const data = {
+    common: { msgId: "134" },
+    user: { id: "9876543210123456789", displayId: "viewer1", nickname: "Độ" },
+    content: "!play mở lời boum",
+  };
+  assert.equal(eventFor("chat", data)?.msg, data.content);
+  assert.equal(eventFor("chat", data)?.name, "viewer1");
+  for (const event of ["like", "follow", "share"])
+    assert.equal(eventFor(event, { ...data, count: 5 })?.user, data.user.id);
+  assert.equal(eventFor("chat", { ...data, content: "hi" }), undefined);
+  assert.equal(eventFor("chat", { ...data, common: {} }), undefined);
+  assert.equal(eventFor("chat", { ...data, user: { id: "0" } }), undefined);
+  assert.equal(eventFor("chat", { ...data, user: {userId: "22"}, content: undefined, comment: "!skip" })?.msg, "!skip");
+});

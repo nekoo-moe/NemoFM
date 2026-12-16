@@ -1,18 +1,21 @@
 // The room's gift catalog supplies the unit price. Never use fan tickets or earnings.
 export function eventFor(event, d) {
-  const user = String(d.user?.userId ?? "");
+  const user = String(d.user?.id ?? d.user?.userId ?? "");
   const id = String(d.common?.msgId ?? "");
   if (!/^[1-9]\d*$/.test(user) || !id || id === "0") return;
   const row = {
     event,
     user,
-    name: d.user.uniqueId || d.user.nickname || "viewer",
+    name: d.user.displayId || d.user.uniqueId || d.user.nickname || "viewer",
     id,
     following: [1, 2].includes(Number(d.user?.followInfo?.followStatus)),
   };
   if (event === "chat") {
-    if (!d.comment?.startsWith("!")) return;
-    return { ...row, msg: d.comment };
+    const content = d.content ?? d.comment;
+    if (typeof content !== "string") return;
+    const msg = content.trim().replace(/\s+/gu, " ");
+    if (!msg.startsWith("!")) return;
+    return { ...row, msg };
   }
   if (event === "like")
     return Number.isSafeInteger(d.count) && d.count > 0

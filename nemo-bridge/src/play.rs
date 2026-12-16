@@ -70,8 +70,137 @@ impl StreamOpener for CheckedOpener {
             return Err(StreamError::Network("Invalid audio container".into()));
         }
         self.opus.store(kind == Some(Codec::Opus), Relaxed);
-        Ok(bytes)
+        complete_source(bytes)
     }
+}
+
+struct Buffered(std::io::Cursor<Vec<u8>>);
+impl std::io::Read for Buffered {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(out)
+    }
+}
+impl std::io::Seek for Buffered {
+    fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.0.seek(pos)
+    }
+}
+impl ByteSource for Buffered {
+    fn byte_len(&self) -> Option<u64> {
+        Some(self.0.get_ref().len() as u64)
+    }
+}
+
+// A successful first range doesn't guarantee the CDN will serve the rest.
+// Fail inside open(), while NemoMusic can still invalidate the URL and retry.
+fn complete_source(mut bytes: Box<dyn ByteSource>) -> Result<Box<dyn ByteSource>, StreamError> {
+    const MAX_BUFFER: u64 = 16 * 1024 * 1024;
+    let Some(len) = bytes.byte_len().filter(|n| *n <= MAX_BUFFER) else {
+        return Ok(bytes);
+    };
+    let mut data = vec![0; len as usize];
+    bytes.read_exact(&mut data).map_err(|e| {
+        if std::env::var_os("NEMO_DIAG").is_some() {
+            eprintln!("incomplete stream: {e}");
+        }
+        StreamError::Network("Incomplete audio stream".into())
+    })?;
+    Ok(Box::new(Buffered(std::io::Cursor::new(data))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Cursor, Read, Seek, SeekFrom};
+
+    struct Sample(Cursor<Vec<u8>>, bool);
+    impl Read for Sample {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            if self.1 && self.0.position() == 262144 {
+                return Err(std::io::Error::other("HTTP status 403"));
+            }
+            self.0.read(out)
+        }
+    }
+    impl Seek for Sample {
+        fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+            self.0.seek(pos)
+        }
+    }
+    impl ByteSource for Sample {
+        fn byte_len(&self) -> Option<u64> {
+            Some(262145)
+        }
+    }
+    #[test]
+    fn reject_refused_or_truncated_tail_before_ready() {
+        for denied in [true, false] {
+            let input = Sample(Cursor::new(vec![1; 262144]), denied);
+            assert!(matches!(
+                complete_source(Box::new(input)),
+                Err(StreamError::Network(_))
+            ));
+        }
+    }
+    #[test]
+    fn buffered_song_can_seek_and_rewind() {
+        let input = Sample(Cursor::new(vec![7; 262145]), false);
+        let mut data = complete_source(Box::new(input)).unwrap();
+        assert_eq!(data.stream_position().unwrap(), 0);
+        assert_eq!(data.seek(SeekFrom::End(-1)).unwrap(), 262144);
+        let mut b = [0];
+        data.read_exact(&mut b).unwrap();
+        assert_eq!(b, [7]);
+        data.rewind().unwrap();
+    }
+}
+// Device latency can leave the reported position a few frames short of
+// duration forever. Only finish after sustained lack of forward progress.
+struct TailClock {
+    anchor: f64,
+    since: Instant,
+}
+impl TailClock {
+    fn new() -> Self {
+        Self {
+            anchor: 0.,
+            since: Instant::now(),
+        }
+    }
+    fn finished(
+        &mut self,
+        now: Instant,
+        playing: bool,
+        pos: f64,
+        duration: Option<Duration>,
+    ) -> bool {
+        if !playing || pos < 0.1 || (pos - self.anchor).abs() > 0.025 {
+            self.anchor = pos;
+            self.since = now;
+            return false;
+        }
+        let idle = now.duration_since(self.since);
+        match duration {
+            Some(d) => pos + 4. >= d.as_secs_f64() && idle >= Duration::from_millis(1200),
+            None => idle >= Duration::from_secs(5),
+        }
+    }
+}
+
+#[test]
+fn tail_latency_and_pause() {
+    let mut clock = TailClock::new();
+    let now = Instant::now();
+    let len = Some(Duration::from_secs(158));
+    let mut check =
+        |ms, active, pos| clock.finished(now + Duration::from_millis(ms), active, pos, len);
+    assert!(!check(0, true, 10.));
+    assert!(!check(2500, true, 10.));
+    assert!(!check(2600, true, 157.90));
+    assert!(!check(5000, false, 157.90));
+    assert!(!check(5100, true, 157.948));
+    assert!(!check(6000, true, 157.949));
+    assert!(check(6400, true, 157.948));
 }
 
 pub fn run() {
@@ -201,6 +330,7 @@ pub fn run() {
         player.send(Cmd::Play(track.clone()));
 
         let mut started = false;
+        let mut tail = TailClock::new();
         loop {
             while let Ok(v) = rx.try_recv() {
                 let n = v["value"].as_f64().unwrap_or_default();
@@ -271,7 +401,10 @@ pub fn run() {
             let playing = s.state == PlayState::Playing;
             let pos = player.position().as_secs_f64();
             started |= playing && pos > 0.;
-            if started && s.state == PlayState::Stopped {
+            if started
+                && (s.state == PlayState::Stopped
+                    || tail.finished(Instant::now(), playing, pos, s.duration))
+            {
                 println!("{}", json!({"ended":true}));
                 return;
             }
@@ -299,4 +432,53 @@ fn stream_headers() {
         container(&[26, 69, 223, 163, 0, 0, 0, 0, 0, 0, 0, 0]),
         Some(Codec::Opus)
     );
+}
+
+#[test]
+#[ignore = "uses the network and local stream cache; set NEMO_TEST_VIDEOS to space-separated IDs"]
+fn decode_to_eof() {
+    use nemo_audio::stream_decoder::StreamDecoder;
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let codecs = supported_stream_codecs();
+    for id in std::env::var("NEMO_TEST_VIDEOS")
+        .unwrap()
+        .split_whitespace()
+    {
+        let video = VideoId::parse(id).unwrap();
+        let store = StreamStore::open(
+            std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap())
+                .join("NemoFM/cache/tracks")
+                .join(format!("{id}.json")),
+        );
+        let fallback = YtDlpResolver::with_program(locate_yt_dlp().unwrap())
+            .with_fast_args(true)
+            .with_handle(rt.handle().clone())
+            .with_allowed_codecs(codecs);
+        let resolver =
+            persisted_chain_with(fallback, codecs, rt.handle(), Some(Arc::new(store)), None);
+        let opener = CheckedOpener {
+            http: HttpStreamOpener::default(),
+            opus: Arc::new(AtomicBool::new(false)),
+        };
+        let open = || {
+            let stream = rt.block_on(resolver.resolve(&video)).unwrap();
+            opener.open(&stream)
+        };
+        let source = open()
+            .or_else(|_| {
+                resolver.stream_failed(&video);
+                open()
+            })
+            .unwrap();
+        let mut decoder = StreamDecoder::open(source, None).unwrap();
+        let format = decoder.info().format;
+        let mut block = Vec::new();
+        let mut samples = 0u64;
+        while decoder.next_block(&mut block).unwrap() {
+            samples += block.len() as u64;
+        }
+        let seconds = samples as f64 / format.channels as f64 / format.sample_rate as f64;
+        eprintln!("{id} {:?} decoded {seconds:.2}s", decoder.info().codec);
+        assert!(seconds > 0.0);
+    }
 }
