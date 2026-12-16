@@ -1,3 +1,4 @@
+import { bakeMotion } from "./motionCurves";
 import { useLayoutEffect, useRef } from "react";
 import type { Station } from "./main";
 
@@ -74,6 +75,7 @@ export function Verse({ s, time }: { s: Station; time: number }) {
       : [];
   const extra = active && (current.translation || current.roman || sub?.text);
   const ref = useRef<HTMLElement>(null);
+  const previous = useRef({ instance: s.instance, index: i });
   const row = s.instance + ":" + i + ":" + !!active;
   useLayoutEffect(() => {
     const verse = ref.current!;
@@ -96,6 +98,42 @@ export function Verse({ s, time }: { s: Station; time: number }) {
       line.style.fontSize = lo + "vw";
     }
     fit();
+    const last = previous.current;
+    previous.current = { instance: s.instance, index: i };
+    if (
+      last.instance === s.instance &&
+      last.index + 1 === i &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      const distance = Math.min(
+        line.getBoundingClientRect().height * 0.64,
+        innerWidth * 0.041,
+      );
+      const targets = verse.querySelectorAll<HTMLElement>(
+        ".prior,.current,.following",
+      );
+      targets.forEach((el, index) => {
+        const motion = bakeMotion(
+          [
+            {
+              startMs: 0,
+              durationMs: [350, 410, 470][index],
+              fromPx: distance,
+              toPx: 0,
+              easing: "cubic-bezier(0.86,0,0.2,1)",
+              endEasing: "linear",
+            },
+          ],
+          0,
+          () => (t) => t,
+        );
+        el.animate(motion.keyframes, { duration: motion.durationMs });
+        el.animate([{ opacity: index === 1 ? 0.58 : 0.2 }, {}], {
+          duration: index === 0 ? 500 : 330,
+          easing: "ease",
+        });
+      });
+    }
     document.fonts.addEventListener("loadingdone", fit);
     window.addEventListener("resize", fit);
     return () => {

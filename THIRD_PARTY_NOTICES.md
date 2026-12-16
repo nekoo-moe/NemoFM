@@ -1,5 +1,7 @@
 # Third-party notices
 
+web/src/motionCurves.ts comes from [Braccato core](https://github.com/better-lyrics/braccato/blob/eddfba2f3cc3021ec47c7fa411ff5d069918610d/packages/core/src/engine/motionCurves.ts), copyright 2025 Better Lyrics, [MIT](docs/Braccato-LICENSE.txt). Remote lyrics come from [Better Lyrics](https://docs.betterlyrics.org/docs/providers), [AMLL](https://github.com/amll-dev/amll-ttml-db) and [LRCLIB](https://lrclib.net).
+
 Local photographs from Unsplash under the [Unsplash License](https://unsplash.com/license). Each link identifies the contributor and original image. These are photographs, not generated scenes. Do not redistribute as a competing image collection.
 
 - [Rainy Window](https://unsplash.com/photos/raindrops-on-window-with-blurred-city-lights-at-night-MQwqRqjnILM)

@@ -90,14 +90,3 @@
     transparent calc(var(--edge-lit, -20%) + 10%)
   );
 }
-@media (prefers-reduced-motion: no-preference) {
-  .verse {
-    animation: lyric-rise 0.33s var(--ease);
-  }
-  @keyframes lyric-rise {
-    from {
-      opacity: 0.42;
-      transform: translateY(calc(-50% + 1.15vw));
-    }
-  }
-}

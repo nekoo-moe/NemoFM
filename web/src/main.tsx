@@ -1,3 +1,4 @@
+import { Activity, Cover, type Banner } from "./Activity";
 import { Wallpaper } from "./Wallpaper";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -42,7 +43,15 @@ export type Station = {
   name: string;
   needed: number;
   votes: number;
-  next: { title: string; artist: string; name: string }[];
+  banner?: Banner;
+  cover?: string;
+  next: {
+    cover?: string;
+    video?: string;
+    title: string;
+    artist: string;
+    name: string;
+  }[];
   notice: string;
   error: string;
 };
@@ -232,6 +241,9 @@ function Overlay({ s, online }: { s: Station; online: boolean }) {
       {(full || route === "lyrics") && <Verse s={s} time={time} />}
       {(full || route === "now-playing") && (
         <article className="record">
+          {s.track.id.startsWith("yt:") && (
+            <Cover video={s.track.id.slice(3)} cover={s.cover} />
+          )}
           {s.track.art && <img alt="" src={"/art?" + s.instance} />}
           <div className="meta">
             <div className="track">
@@ -252,28 +264,26 @@ function Overlay({ s, online }: { s: Station; online: boolean }) {
           </div>
         </article>
       )}
-      {(full || route === "queue") &&
-        !s.track.id.startsWith("yt:") &&
-        s.next.length > 0 && (
-          <aside>
-            <div className="eyebrow">
-              <Icon path="M3 5h18M3 11h11M3 17h8M17 13l5 3.5-5 3.5z" />
-              Tiếp theo
+      {(full || route === "queue") && s.next.length > 0 && (
+        <aside>
+          <div className="eyebrow">
+            <Icon path="M3 5h18M3 11h11M3 17h8M17 13l5 3.5-5 3.5z" />
+            Tiếp theo
+          </div>
+          {s.next.map((q, i) => (
+            <div className="up" key={i}>
+              <small>0{i + 1}</small>
+              <Cover {...q} />
+              <strong>{q.title}</strong>
+              <span>{q.name ? "@" + q.name : q.artist}</span>
             </div>
-            {s.next.map((q, i) => (
-              <div className="up" key={i}>
-                <small>0{i + 1}</small>
-                <strong>{q.title}</strong>
-                <span>{q.name ? "@" + q.name : q.artist}</span>
-              </div>
-            ))}
-          </aside>
-        )}
-      {full && !s.track.id.startsWith("yt:") && (
+          ))}
+        </aside>
+      )}
+      {full && (
         <footer>
           <Icon path="M8 17V5l12-2v12M8 9l12-2M8 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 15a3 3 0 1 1-6 0 3 3 0 0 1 6 0" />
-          <b>!play</b> tên bài · Theo dõi + chia sẻ + 200 tim · Ưu tiên 2 xu ·
-          Hỏa tốc 5 xu
+          <b>!play</b> tên bài · Theo dõi + chia sẻ + 200 tim ↑1 · 10 xu → #2
           <div className="vote">
             <Icon path="M5 5l10 7-10 7zM19 5v14" />
             Bình chọn bỏ qua <b>!skip</b>
@@ -291,7 +301,10 @@ function Overlay({ s, online }: { s: Station; online: boolean }) {
           </div>
         </footer>
       )}
-      {(full || route === "notifications") && s.notice && (
+      {(full || route === "notifications") && s.banner && (
+        <Activity key={JSON.stringify(s.banner)} b={s.banner} />
+      )}
+      {(full || route === "notifications") && !s.banner && s.notice && (
         <div className="notice">{s.notice}</div>
       )}
       {route === "visualizer" && <Meter />}

@@ -1,6 +1,6 @@
 # Upstream study
 
-Inspected shallow Git checkouts before writing the parser. Reproduce with git clone and git checkout at the revisions below. No upstream implementation files are vendored.
+Inspected shallow Git checkouts before writing the parser. Reproduce with git clone and git checkout at the revisions below. The live integration now vendors Braccato motionCurves.ts under MIT.
 
 ## [Better Lyrics](https://github.com/better-lyrics/better-lyrics/tree/49a08ac3ba02deb5352cc904fc18f60c3478bc69/src/modules/lyrics) · GPLv3
 
@@ -14,7 +14,7 @@ NemoFM independently implements pending remote work with cancellation on change,
 
 Revision eddfba2f3cc3021ec47c7fa411ff5d069918610d. core 1.22.0 renderer.ts composes a host-injected document/window, styles, rendered lines and per-instance animation engine. engine/tick.ts coordinates culling, line lifecycle and scrolling. engine/clock.ts handles steps in Gecko playhead reports with a 60 ms resync threshold and limited slew. highlight 0.3.2 is syntax highlighting and editing, not karaoke playback. parsers 0.4.3 contains plain, LRC/enhanced, TTML, QRC, SRT, format detection, credit recognition and gap processing. lrc.ts treats timed empty lines as stops and supports trailing background groups.
 
-NemoFM adapts the line/part model and gap semantics in independent Rust code, measures in seconds, and keeps a small fixed verse in the DOM. The full scrolling engine, browser parser and editor would duplicate the Rust timeline or introduce unneeded layout. NemoFM does not link these packages. Its XML reader supports a subset of TTML, without a claim of format equivalence.
+NemoFM adapts the line/part model and gap semantics in independent Rust code, measures in seconds, and keeps a small fixed verse in the DOM. The full scrolling engine, browser parser and editor would duplicate the Rust timeline or introduce unneeded layout. Verse.tsx uses bakeMotion directly from the MIT source. Its XML reader supports a subset of TTML, without a claim of format equivalence.
 
 ## Lyric typography and timing
 

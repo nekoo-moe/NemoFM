@@ -18,7 +18,7 @@ Thư giãn cùng NemoFM. Yêu cầu bài hát yêu thích, thưởng thức lờ
 
 **Hướng dẫn cho người xem**
 
-Gõ `!play tên bài` hoặc `!request tên bài`. Theo dõi, chia sẻ LIVE và thả 200 tim để nhận một lượt thường miễn phí. Quà đủ 2 xu được một lượt ưu tiên, đủ 5 xu được một lượt hỏa tốc. Hệ thống tự chọn mức cao nhất và giữ phần dư trong buổi LIVE. Mỗi người được chờ một bài. Bài hát dài tối đa 6 phút. Gõ `!queue` để xem bài kế tiếp hoặc `!skip` để bình chọn chuyển bài. Cần 5 người khác nhau.
+Gõ `!play tên bài` để tìm bản gốc trên YouTube Music. Mỗi người được chờ một bài. Theo dõi, chia sẻ và thả đủ 200 tim để tiến một vị trí, một lần mỗi LIVE. Quà tích đủ 10 xu đưa bài lên vị trí số 2 nếu đang đứng sau. Mỗi bài phát tối đa 6 phút. Gõ `!queue` để xem bài kế tiếp, `!remove` để hủy hoặc `!skip` để bình chọn bỏ qua.
 
 ## Cài đặt đề xuất khi xem trước
 
@@ -30,8 +30,8 @@ Gõ `!play tên bài` hoặc `!request tên bài`. Theo dõi, chia sẻ LIVE và
 
 ## Phạm vi hoạt động
 
-Các yêu cầu và phiếu bầu áp dụng cho thư viện cục bộ trong music/. Chế độ YouTube tạm dừng yêu cầu. Chỉ dùng bản ghi đã được phép phát. Phản hồi hiển thị trực tiếp trên lớp phủ, không gửi tin nhắn vào TikTok.
+Yêu cầu hoạt động cả khi đang phát YouTube Music. Bấm Phát hàng đợi nếu đài đang tạm dừng. Chỉ dùng bản ghi được phép phát. Phản hồi xuất hiện trên lớp phủ, không gửi vào TikTok.
 
-Mỗi cấp giữ thứ tự đến trước. Lượt hỏa tốc không ngắt bài đang phát. Lượt đã nhận không hoàn lại khi người xem hủy. Các giá trị chỉ biểu thị quyền yêu cầu nhạc trong buổi LIVE. Trình đọc không chính thức cần nhận được đúng sự kiện và bảng giá quà của phòng. Quà thiếu thông tin giá sẽ không được cộng. Dữ liệu lượt và chống trùng được giữ trong bộ nhớ theo phòng, mất khi khởi động lại NemoFM. Không khởi động lại giữa buổi.
+Ưu tiên giữ nguyên bài đang phát. Trình đọc cần nhận đủ dữ liệu giá quà và sự kiện từ TikTok. Lượt ưu tiên và hàng chờ YouTube Music chỉ lưu trong bộ nhớ. Không khởi động lại giữa buổi.
 
 Trong Audience, quản trị viên có thể chỉnh giới hạn, danh sách chặn và ID điều hành viên. Điều hành viên có thể yêu cầu một bài thường khi chưa đủ điều kiện. Giới hạn nội dung vẫn áp dụng. Nút Next của quản trị viên chuyển bài ngay.

@@ -25,7 +25,14 @@ fn songs(tracks: Vec<Track>) -> Value {
             if !seen.insert(video.clone()) {
                 return None;
             }
+            let cover = match &t.artwork {
+                nemo_core::track::Artwork::Remote(list) => {
+                    nemo_core::track::pick_thumbnail(list, 320).map(|t| &t.url)
+                }
+                _ => None,
+            };
             Some(json!({
+                "cover":cover,
                 "video":video.as_str(),
                 "title":t.title,
                 "artist":t.artists.join(", "),

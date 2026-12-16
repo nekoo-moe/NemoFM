@@ -30,6 +30,7 @@ type Config = {
 };
 type Info = {
   youtubeQueue: {
+    name?: string;
     video: string;
     title: string;
     artist: string;
@@ -277,6 +278,7 @@ export function Dashboard({ s, online }: { s: Station; online: boolean }) {
                   <span>
                     {i + 1}. {song.title}
                     <small>
+                      {song.name && "@" + song.name + " · "}
                       {song.artist} ·{" "}
                       {song.ready
                         ? "Đã tải trước"
@@ -434,6 +436,10 @@ export function Dashboard({ s, online }: { s: Station; online: boolean }) {
           {tab === "Lyrics" && (
             <>
               <h2>Lyrics</h2>
+              <p>
+                Best sync · Better Lyrics TTML, AMLL, QQ, Kugou, LRCLIB và lời
+                cục bộ. Ưu tiên lời có thời gian từng âm tiết.
+              </p>
               {select("provider", "Priority", [
                 "Local first",
                 "Local only",
@@ -548,7 +554,7 @@ export function Dashboard({ s, online }: { s: Station; online: boolean }) {
               {num("threshold", "Minimum votes")}
               {num("percent", "Viewer percentage")}
               {num("capacity", "Queue limit")}
-              {num("max_seconds", "Maximum duration (s)")}
+              <p>Giới hạn phát · 6 phút mỗi bài</p>
               {num("cooldown", "Cooldown (s)")}
               <label>
                 Blocked IDs

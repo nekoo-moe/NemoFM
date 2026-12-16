@@ -6,12 +6,13 @@ export function eventFor(event, d) {
   const row = {
     event,
     user,
+    name: d.user.uniqueId || d.user.nickname || "viewer",
     id,
     following: [1, 2].includes(Number(d.user?.followInfo?.followStatus)),
   };
   if (event === "chat") {
     if (!d.comment?.startsWith("!")) return;
-    return { ...row, name: d.user.uniqueId, msg: d.comment };
+    return { ...row, msg: d.comment };
   }
   if (event === "like")
     return Number.isSafeInteger(d.count) && d.count > 0

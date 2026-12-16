@@ -27,10 +27,10 @@ pub fn approved(request: &Value) -> Option<Value> {
         .cloned()
 }
 pub async fn catalog(request: Value) -> Result<Value> {
-    static LOCK: Semaphore = Semaphore::const_new(1);
-    let _permit = LOCK
-        .try_acquire()
-        .context("NemoMusic is already handling a request")?;
+    static LOCK: Semaphore = Semaphore::const_new(2);
+    let _permit = tokio::time::timeout(Duration::from_secs(8), LOCK.acquire())
+        .await
+        .context("NemoMusic is already handling a request")??;
     let action = request["action"].as_str().context("Missing action")?;
     let query = request["query"].as_str().unwrap_or_default().trim();
     ensure!(

@@ -1,3 +1,4 @@
+mod requests;
 use crate::{Reply, audio::*, queue::*};
 use anyhow::{Context, Result, bail, ensure};
 use nemofm_lyrics::{Line, parse, rank};
@@ -12,6 +13,21 @@ use sysinfo::{ProcessesToUpdate, System};
 use tokio::sync::{mpsc, watch};
 type Sender<T> = watch::Sender<Arc<T>>;
 type Preload = tokio::task::JoinHandle<Result<Arc<Audio>>>;
+const BROADCAST_LIMIT: f64 = 360.;
+fn airtime(duration: f64) -> f64 {
+    if duration > 0. {
+        duration.min(BROADCAST_LIMIT)
+    } else {
+        BROADCAST_LIMIT
+    }
+}
+#[test]
+fn six_minute_limit() {
+    assert_eq!(airtime(125.), 125.);
+    assert_eq!(airtime(360.), 360.);
+    assert_eq!(airtime(623.), 360.);
+    assert_eq!(airtime(0.), 360.);
+}
 #[derive(Default)]
 struct Pending {
     song: Value,
@@ -19,6 +35,8 @@ struct Pending {
     failed: bool,
 }
 pub struct Engine {
+    live: requests::Live,
+    resume_local: bool,
     upcoming: std::collections::VecDeque<Pending>,
     db: Connection,
     station: Station,
@@ -35,7 +53,7 @@ pub struct Engine {
     start: Instant,
     lines: Vec<Line>,
     source: String,
-    provider: Option<tokio::task::JoinHandle<Result<Vec<Line>, &'static str>>>,
+    provider: Option<tokio::task::JoinHandle<Result<nemofm_lyrics::Answer, &'static str>>>,
     preload: Vec<(String, Preload)>,
     notice: String,
     notice_at: Instant,
@@ -48,7 +66,7 @@ pub struct Engine {
     paused: bool,
     position: f64,
     retry: Instant,
-    cache: std::collections::HashMap<String, Vec<Line>>,
+    cache: std::collections::HashMap<String, nemofm_lyrics::Answer>,
 }
 fn scan(db: &mut Connection) -> Result<Vec<Track>> {
     let mut tracks = vec![];
@@ -136,6 +154,8 @@ impl Engine {
             tracks,
             sim,
             youtube: None,
+            live: Default::default(),
+            resume_local: false,
             upcoming: Default::default(),
             output: None,
             audio: audio.context("No playable songs in music/")?,
@@ -166,6 +186,9 @@ impl Engine {
         Ok(e)
     }
     fn duration(&self) -> f64 {
+        airtime(self.full_duration())
+    }
+    fn full_duration(&self) -> f64 {
         self.youtube
             .as_ref()
             .map_or_else(|| self.audio.duration(), |y| y.track.duration)
@@ -204,7 +227,7 @@ impl Engine {
         self.instance = uuid::Uuid::new_v4().to_string();
         self.station.votes.clear();
         self.notice.clear();
-        self.position = self.position.min(self.audio.duration());
+        self.position = self.position.min(self.duration());
         self.art
             .send_replace(Arc::new(self.audio.art.clone().unwrap_or_default()));
         self.restart();
@@ -237,7 +260,7 @@ impl Engine {
         self.lines = if mode == "LRCLIB only" {
             vec![]
         } else {
-            parse(&raw, self.duration())
+            parse(&raw, self.full_duration())
         };
         self.source = if self.lines.is_empty() {
             "No match"
@@ -248,19 +271,20 @@ impl Engine {
         if mode == "Local only" || (mode == "Local first" && !self.lines.is_empty()) {
             return Ok(());
         }
-        if let Some(lines) = self.cache.get(&t.id) {
+        if let Some((source, lines)) = self.cache.get(&t.id) {
             if mode != "Best sync" || rank(lines) > rank(&self.lines) {
                 self.lines = lines.clone();
-                self.source = "LRCLIB".into()
+                self.source = (*source).into()
             }
             return Ok(());
         }
         if t.artist == "Aura Ensemble" && mode == "Local first" {
             return Ok(());
         }
-        let duration = self.duration();
+        let duration = self.full_duration();
+        let mode = mode.clone();
         self.provider = Some(tokio::spawn(async move {
-            nemofm_lyrics::search(&t.title, &t.artist, &t.album, duration, &t.isrc).await
+            nemofm_lyrics::lookup(&t.title, &t.artist, &t.album, duration, &t.isrc, &mode).await
         }));
         Ok(())
     }
@@ -332,6 +356,9 @@ impl Engine {
         }
     }
     async fn warm_queue(&mut self) {
+        for item in self.upcoming.iter_mut().skip(2) {
+            item.worker = None;
+        }
         for item in self.upcoming.iter_mut().take(2) {
             if item.worker.is_none() && !item.failed {
                 let mut config = item.song.clone();
@@ -369,6 +396,7 @@ impl Engine {
             }
             _ => crate::youtube::Playback::open(&song, volume).await?,
         };
+        self.live.current = entry.map(|i| self.upcoming[i].song.clone()).unwrap_or(song);
         if let Some(i) = entry {
             self.upcoming.remove(i);
         }
@@ -393,6 +421,10 @@ impl Engine {
             self.upcoming.pop_front();
         }
         self.youtube = None;
+        self.live.current = Value::Null;
+        if std::mem::take(&mut self.resume_local) {
+            return self.advance().await;
+        }
         self.begin()?;
         self.snapshot()
     }
@@ -419,6 +451,12 @@ impl Engine {
         self.begin()
     }
     async fn advance(&mut self) -> Result<()> {
+        if let Some(q) = self.upcoming.front() {
+            let song = q.song.clone();
+            self.play_song(song).await?;
+            self.resume_local = true;
+            return Ok(());
+        }
         let mut list = self.station.queue.clone();
         let rotation = self.rotation();
         list.extend(rotation);
@@ -471,13 +509,13 @@ impl Engine {
             self.upcoming
                 .iter()
                 .take(2)
-                .map(|q| json!({"title":q.song["title"],"artist":q.song["artist"],"name":""}))
+                .map(|q| json!({"title":q.song["title"],"artist":q.song["artist"],"name":q.song["name"].as_str().unwrap_or_default(),"cover":q.song["cover"],"video":q.song["video"]}))
                 .collect()
         } else {
             next
         };
         let t = self.current()?;
-        let message = json!({"type":"station","seekable":self.youtube.as_ref().is_none_or(|yt|yt.seekable),"instance":self.instance,"track":t,"duration":self.duration(),"name":if self.youtube.is_some(){""}else{&s.current.name},"lines":self.lines,"source":self.source,"quality":c.quality,"scene":c.scene,"revision":c.revision,"centered":c.centered,"safe":c.safe,"offset":i64::from(c.offset)+i64::from(*c.offsets.get(&t.id).unwrap_or(&0)),"next":next,"votes":s.votes.len(),"needed":c.needed(s.viewers),"notice":self.notice,"error":self.error});
+        let message = json!({"type":"station","seekable":self.youtube.as_ref().is_none_or(|yt|yt.seekable),"instance":self.instance,"track":t,"duration":self.duration(),"banner":self.live.banner,"cover":self.live.current["cover"],"name":if self.youtube.is_some(){self.live.current["name"].as_str().unwrap_or_default()}else{&s.current.name},"lines":self.lines,"source":self.source,"quality":c.quality,"scene":c.scene,"revision":c.revision,"centered":c.centered,"safe":c.safe,"offset":i64::from(c.offset)+i64::from(*c.offsets.get(&t.id).unwrap_or(&0)),"next":next,"votes":s.votes.len(),"needed":c.needed(s.viewers),"notice":self.notice,"error":self.error});
         self.snap.send_replace(Arc::new(message.to_string()));
         Ok(())
     }
@@ -492,7 +530,7 @@ impl Engine {
             .query_map([], |r| r.get::<_, String>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(
-            json!({"youtubeQueue":self.upcoming.iter().map(|p|json!({"video":p.song["video"],"title":p.song["title"],"artist":p.song["artist"],"ready":p.worker.as_ref().is_some_and(|w|w.ready),"failed":p.failed})).collect::<Vec<_>>(),"prepared":self.preload.iter().filter(|p|p.1.is_finished()).map(|p|&p.0).collect::<Vec<_>>(),"settings":self.station.settings,"tracks":self.tracks,"queue":self.station.queue,"platform":self.platform,"sim":self.sim,"devices":self.devices,"logs":logs,"viewers":self.station.viewers,"cpu":p.map(|p|p.cpu_usage()),"memory":p.map(|p|p.memory()),"loading":self.provider.is_some()}),
+            json!({"youtubeQueue":self.upcoming.iter().map(|p|json!({"video":p.song["video"],"title":p.song["title"],"artist":p.song["artist"],"name":p.song["name"],"ready":p.worker.as_ref().is_some_and(|w|w.ready),"failed":p.failed})).collect::<Vec<_>>(),"prepared":self.preload.iter().filter(|p|p.1.is_finished()).map(|p|&p.0).collect::<Vec<_>>(),"settings":self.station.settings,"tracks":self.tracks,"queue":self.station.queue,"platform":self.platform,"sim":self.sim,"devices":self.devices,"logs":logs,"viewers":self.station.viewers,"cpu":p.map(|p|p.cpu_usage()),"memory":p.map(|p|p.memory()),"loading":self.provider.is_some()}),
         )
     }
     fn connect(&mut self, username: &str) -> Result<()> {
@@ -549,6 +587,7 @@ impl Engine {
                     && !get("room").is_empty()
                     && get("room") != self.station.session.room
                 {
+                    self.clear_live();
                     self.station.reset_room(get("room"));
                 }
                 self.platform = get("event").into();
@@ -559,11 +598,12 @@ impl Engine {
             }
             "viewers" => self.station.viewers = v["count"].as_u64().unwrap_or(0) as usize,
             "ended" => {
+                self.clear_live();
                 self.station.reset_room("");
                 self.platform = "Disconnected".into();
             }
             "gift" | "like" | "follow" | "share" => {
-                self.station.event(v);
+                self.interaction(v);
             }
             "chat" => {
                 ensure!(get("instance") == self.instance, "Playback changed");
@@ -571,13 +611,53 @@ impl Engine {
                     return Ok(());
                 }
                 let msg = get("msg");
-                if self.youtube.is_some() {
-                    self.notice = "Tạm dừng yêu cầu khi phát YouTube".into();
-                    self.notice_at = Instant::now();
+                if !msg.starts_with('!')
+                    || self
+                        .station
+                        .settings
+                        .blocked
+                        .iter()
+                        .any(|b| b == get("user"))
+                {
                     return Ok(());
                 }
-                if !msg.starts_with('!') {
-                    return Ok(());
+                let (cmd, title) = msg.trim().split_once(' ').unwrap_or((msg.trim(), ""));
+                let cmd = cmd.to_lowercase();
+                let cmd = self
+                    .station
+                    .settings
+                    .aliases
+                    .get(&cmd)
+                    .cloned()
+                    .unwrap_or(cmd);
+                let user = get("user");
+                match cmd.as_str() {
+                    "!play" | "!nhac" | "!request" => {
+                        if let Err(e) = self.request(v, title) {
+                            self.notice = format!("@{} · {e}", get("name"));
+                            self.notice_at = Instant::now()
+                        }
+                        return Ok(());
+                    }
+                    "!remove" | "!huy" if self.cancel_request(user) => {
+                        self.notice = "Đã hủy yêu cầu".into();
+                        self.notice_at = Instant::now();
+                        return Ok(());
+                    }
+                    "!queue" if !self.upcoming.is_empty() => {
+                        self.notice = format!(
+                            "Tiếp theo · {}",
+                            self.upcoming[0].song["title"].as_str().unwrap_or_default()
+                        );
+                        self.notice_at = Instant::now();
+                        return Ok(());
+                    }
+                    "!now" if self.youtube.is_some() => {
+                        self.notice = self.current()?.title.clone();
+                        self.notice_at = Instant::now();
+                        return Ok(());
+                    }
+                    _ => {}
                 }
                 let result = self
                     .station
@@ -590,7 +670,11 @@ impl Engine {
                     && self.station.votes.len()
                         >= self.station.settings.needed(self.station.viewers)
                 {
-                    self.advance().await?
+                    if self.youtube.is_some() {
+                        self.next_song().await?
+                    } else {
+                        self.advance().await?
+                    }
                 }
             }
             _ => bail!("Invalid event"),
@@ -653,11 +737,20 @@ impl Engine {
                 ensure!(get("instance") == self.instance, "Playback changed");
                 if get("op") == "ytClose" {
                     self.upcoming.clear();
+                    self.clear_live();
+                    self.live.current = Value::Null;
+                    self.resume_local = false;
                     self.youtube = None;
                     self.begin()?;
                     self.snapshot()?;
                 } else {
                     if get("op") == "seek" {
+                        ensure!(
+                            v["value"]
+                                .as_f64()
+                                .is_some_and(|n| (0.0..=self.duration()).contains(&n)),
+                            "Tối đa 6 phút"
+                        );
                         ensure!(
                             self.youtube.as_ref().is_some_and(|p| p.seekable),
                             "Bản nhạc này không hỗ trợ tua"
@@ -711,6 +804,7 @@ impl Engine {
                     o.clock.volume.store(s.volume, Relaxed)
                 }
                 if lyrics {
+                    self.cache.clear();
                     self.lyrics()?
                 }
             }
@@ -732,7 +826,7 @@ impl Engine {
                 self.position = v["value"]
                     .as_f64()
                     .context("Invalid position")?
-                    .clamp(0., self.audio.duration());
+                    .clamp(0., self.duration());
                 if let Some(o) = &self.output {
                     o.seek(self.position)
                 }
@@ -869,7 +963,7 @@ impl Engine {
                 event["event"].as_str(),
                 Some("like" | "follow" | "share" | "gift")
             ) {
-                self.station.event(&event);
+                self.interaction(&event);
                 continue;
             }
             if let Err(e) = self.viewer(&event).await {
@@ -879,20 +973,24 @@ impl Engine {
             self.save()?;
             self.snapshot()?
         }
+        if self.pump().await {
+            self.snapshot()?;
+        }
         if self.provider.as_ref().is_some_and(|p| p.is_finished())
             && let Some(task) = self.provider.take()
         {
             match task.await? {
-                Ok(lines) => {
+                Ok((source, lines)) => {
                     if self.cache.len() >= 32 {
                         self.cache.clear()
                     }
-                    self.cache.insert(self.current()?.id.clone(), lines.clone());
+                    self.cache
+                        .insert(self.current()?.id.clone(), (source, lines.clone()));
                     if self.station.settings.provider != "Best sync"
                         || rank(&lines) > rank(&self.lines)
                     {
                         self.lines = lines;
-                        self.source = "LRCLIB".into()
+                        self.source = source.into()
                     }
                 }
                 Err(e) => {
@@ -910,7 +1008,13 @@ impl Engine {
         }
         self.warm_queue().await;
         if let Some(yt) = self.youtube.as_mut() {
-            match yt.poll() {
+            let previous_duration = yt.track.duration;
+            let state = yt.poll();
+            match if yt.estimate() >= BROADCAST_LIMIT {
+                Ok((false, true))
+            } else {
+                state
+            } {
                 Ok((_, true)) => self.next_song().await?,
                 Err(e) => {
                     self.next_song().await?;
@@ -918,7 +1022,10 @@ impl Engine {
                     self.snapshot()?;
                 }
                 Ok((true, false)) => {
-                    self.lyrics()?;
+                    if (yt.track.duration - previous_duration).abs() > 2.0 {
+                        self.cache.remove(&yt.track.id);
+                        self.lyrics()?;
+                    }
                     self.snapshot()?;
                 }
                 _ => {}
@@ -942,14 +1049,20 @@ impl Engine {
         if let Some(o) = &self.output {
             self.position = o.position()
         }
-        if self.position >= self.audio.duration() && !self.paused {
-            if self.station.settings.repeat && self.station.queue.is_empty() {
+        if self.position >= self.duration() && !self.paused {
+            if self.station.settings.repeat
+                && self.station.queue.is_empty()
+                && self.upcoming.is_empty()
+            {
                 self.position = 0.;
                 self.begin()?
             } else if let Err(e) = self.advance().await {
                 self.error = e.to_string()
             }
             self.snapshot()?
+        }
+        if self.youtube.is_some() {
+            return Ok(());
         }
         self.seq += 1;
         let playing = !self.paused && self.output.is_some();
