@@ -77,7 +77,9 @@ impl Settings {
             ) || self
                 .scene
                 .strip_prefix("wallpapers/")
-                .and_then(|p| p.strip_suffix(".mp4"))
+                .and_then(|p| p.rsplit_once('.'))
+                .filter(|(_, ext)| matches!(*ext, "mp4" | "gif" | "webm" | "json"))
+                .map(|(id, _)| id)
                 .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok_and(|u| u.to_string() == id)))
                 && matches!(self.quality.as_str(), "Low" | "Balanced" | "High")
                 && matches!(

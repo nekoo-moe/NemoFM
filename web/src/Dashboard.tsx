@@ -29,6 +29,13 @@ type Config = {
   moderators: string[];
 };
 type Info = {
+  youtubeQueue: {
+    video: string;
+    title: string;
+    artist: string;
+    ready: boolean;
+    failed: boolean;
+  }[];
   tracks: Track[];
   settings: Config;
   devices: string[];
@@ -257,6 +264,38 @@ export function Dashboard({ s, online }: { s: Station; online: boolean }) {
               Copy OBS URL
             </button>
           </div>
+          {!!info.youtubeQueue?.length && (
+            <>
+              <h3>
+                YouTube Music · {info.youtubeQueue.length}
+                <button onClick={() => control("ytNext")}>
+                  {id.startsWith("yt:") ? "Bài tiếp" : "Phát hàng đợi"}
+                </button>
+              </h3>
+              {info.youtubeQueue.map((song, i) => (
+                <div key={song.video} className="row">
+                  <span>
+                    {i + 1}. {song.title}
+                    <small>
+                      {song.artist} ·{" "}
+                      {song.ready
+                        ? "Đã tải trước"
+                        : song.failed
+                          ? "Thử lại khi phát"
+                          : i < 2
+                            ? "Đang tải trước…"
+                            : "Đang chờ"}
+                    </small>
+                  </span>
+                  <button
+                    onClick={() => send("ytRemove", { video: song.video })}
+                  >
+                    Bỏ
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
           <h3>
             Request queue{" "}
             <small>
@@ -291,7 +330,14 @@ export function Dashboard({ s, online }: { s: Station; online: boolean }) {
               {error || s.error}
             </button>
           )}
-          {tab === "YouTube Music" && <NemoMusic token={key} active={id} />}
+          {tab === "YouTube Music" && (
+            <NemoMusic
+              token={key}
+              active={id}
+              queued={info.youtubeQueue || []}
+              enqueue={(video) => send("ytAdd", { video })}
+            />
+          )}
           {tab === "Studio" && (
             <>
               <h2>
@@ -349,7 +395,7 @@ export function Dashboard({ s, online }: { s: Station; online: boolean }) {
                   <button
                     key={k}
                     className={c.scene === k ? "selected" : ""}
-                    onClick={() => save({ scene: k })}
+                    onClick={() => send("scene", { scene: k })}
                   >
                     <img src={"/" + k + ".jpg"} />
                     {v}
@@ -366,21 +412,17 @@ export function Dashboard({ s, online }: { s: Station; online: boolean }) {
                     body: f,
                   });
                   if (!r.ok) throw Error("Upload failed");
-                  await save({ scene: await r.text(), revision: Date.now() });
+                  await send("scene", { scene: await r.text() });
                 },
               )}
-              <button
-                onClick={() =>
-                  save({ scene: "custom.mp4", revision: Date.now() })
-                }
-              >
+              <button onClick={() => send("scene", { scene: "custom.mp4" })}>
                 Use imported MP4
               </button>
               <Sucrose
                 stationKey={key}
                 scene={c.scene}
                 apply={async (scene) => {
-                  await save({ scene, revision: Date.now() });
+                  await send("scene", { scene });
                 }}
               />
               {select("quality", "Rendering", ["Low", "Balanced", "High"])}

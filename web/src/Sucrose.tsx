@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from "react";
-const root = "https://raw.githubusercontent.com/Taiizor/Store/develop/src/";
-type Entry = { name: string; path: string; cover: string };
-type Item = Entry & { url: string; author: string };
+import { raw as root, shareWindow, youtubeLink } from "./Wallpaper";
+const types = ["GIF", "URL", "Web", "Video", "YouTube", "Application"];
+type Entry = { name: string; path: string; cover: string; live: string };
+type Item = Entry & { url: string; author: string; type: number };
 type Collection = Record<
   string,
-  { Wallpapers: Record<string, { Adult: boolean; Cover: string }> }
+  {
+    Wallpapers: Record<string, { Adult: boolean; Cover: string; Live: string }>;
+  }
 >;
 const safe = (s: string) => !!s && !/[\\/]/.test(s) && s !== "." && s !== "..";
 const base = (path: string) =>
@@ -19,7 +22,7 @@ async function get(url: string, signal: AbortSignal) {
   return response.json();
 }
 const storage = "nemofm.sucrose.v1";
-type Library = Record<string, { name: string; scene: string }>;
+type Library = Record<string, { name: string; scene: string; type?: number }>;
 function library(): Library {
   try {
     return JSON.parse(localStorage.getItem(storage) || "{}");
@@ -45,6 +48,8 @@ export function Sucrose({
     [busy, setBusy] = useState(""),
     [message, show] = useState(""),
     [saved, save] = useState(library);
+  const [sharing, share] = useState<AbortController>();
+  useEffect(() => () => sharing?.abort(), [sharing, scene]);
   const latestApply = React.useRef(apply);
   useEffect(() => {
     latestApply.current = apply;
@@ -69,6 +74,7 @@ export function Sucrose({
               name: key.replace(/-\d+$/, ""),
               path: category + "/" + key,
               cover: v.Cover,
+              live: safe(v.Live) ? v.Live : v.Cover,
             });
           }
         }
@@ -90,16 +96,23 @@ export function Sucrose({
       const rows = await Promise.allSettled(
         matches.slice(page * 8, page * 8 + 8).map(async (e) => {
           const data = await get(base(e.path) + "SucroseInfo.json", ctl.signal);
+          if (!types[data.Type] || typeof data.Source !== "string") return;
+          const url = [1, 4].includes(data.Type)
+            ? data.Source
+            : base(e.path) +
+              data.Source.split(/[\\/]/)
+                .filter((part: string) => part !== ".")
+                .map(encodeURIComponent)
+                .join("/");
           if (
-            data.Type !== 3 ||
-            typeof data.Source !== "string" ||
-            !safe(data.Source) ||
-            !/\.mp4$/i.test(data.Source)
+            ![1, 4].includes(data.Type) &&
+            !new URL(url).href.startsWith(base(e.path))
           )
             return;
           return {
             ...e,
-            url: base(e.path) + encodeURIComponent(data.Source),
+            type: Number(data.Type),
+            url,
             author: String(data.Author || "Sucrose"),
           };
         }),
@@ -114,7 +127,7 @@ export function Sucrose({
         show(
           rows.some((r) => r.status === "rejected")
             ? "Không đọc được dữ liệu Sucrose."
-            : "Trang này không có MP4 tương thích.",
+            : "Không tìm thấy nền.",
         );
     }, 250);
     return () => {
@@ -126,49 +139,86 @@ export function Sucrose({
     setBusy(item.path);
     show("");
     try {
-      const r = await fetch(item.url, {
-        signal: AbortSignal.timeout(90000),
-        redirect: "error",
-        credentials: "omit",
-      });
-      const limit = 128 * 1024 * 1024;
-      if (!r.ok || !r.body) throw Error("Không tải được MP4");
-      const reader = r.body.getReader(),
-        parts: BlobPart[] = [];
-      let bytes = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        bytes += value.length;
-        if (bytes > limit) {
-          await reader.cancel();
-          throw Error("Video vượt quá 128 MB");
-        }
-        parts.push(value);
-      }
-      const file = new Blob(parts, { type: "video/mp4" });
-      const video = document.createElement("video");
-      video.muted = true;
-      const url = URL.createObjectURL(file);
-      try {
-        await new Promise<void>((ok, fail) => {
-          const timeout = setTimeout(
-            () => fail(Error("Video tải quá lâu")),
-            10000,
-          );
-          video.onloadeddata = () => {
-            clearTimeout(timeout);
-            video.videoWidth ? ok() : fail(Error("Thiếu hình ảnh"));
-          };
-          video.onerror = () => {
-            clearTimeout(timeout);
-            fail(Error("Trình duyệt không giải mã được video"));
-          };
-          video.src = url;
-          video.load();
+      let file: Blob;
+      const gif = item.type === 0;
+      if (!gif && item.type !== 3) {
+        if (item.type === 4) youtubeLink(item.url);
+        if (item.type === 1 && new URL(item.url).protocol !== "https:")
+          throw Error("URL cần HTTPS. Chọn bản GIF để dùng nền này.");
+        const kind = ["", "url", "web", "", "youtube", "application"][
+          item.type
+        ];
+        file = new Blob(
+          [
+            JSON.stringify({
+              kind,
+              src: item.url,
+              preview: base(item.path) + encodeURIComponent(item.live),
+            }),
+          ],
+          { type: "application/json" },
+        );
+      } else {
+        const r = await fetch(item.url, {
+          signal: AbortSignal.timeout(90000),
+          redirect: "error",
+          credentials: "omit",
         });
-      } finally {
-        URL.revokeObjectURL(url);
+        const limit = 128 * 1024 * 1024;
+        if (!r.ok || !r.body) throw Error("Không tải được tệp");
+        const reader = r.body.getReader(),
+          parts: BlobPart[] = [];
+        let bytes = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          bytes += value.length;
+          if (bytes > limit) {
+            await reader.cancel();
+            throw Error("Video vượt quá 128 MB");
+          }
+          parts.push(value);
+        }
+        file = new Blob(parts, {
+          type: gif
+            ? "image/gif"
+            : item.url.toLowerCase().endsWith(".webm")
+              ? "video/webm"
+              : "video/mp4",
+        });
+        if (gif) {
+          const img = new Image();
+          img.src = URL.createObjectURL(file);
+          try {
+            await img.decode();
+          } finally {
+            URL.revokeObjectURL(img.src);
+          }
+        } else {
+          const video = document.createElement("video");
+          video.muted = true;
+          const url = URL.createObjectURL(file);
+          try {
+            await new Promise<void>((ok, fail) => {
+              const timeout = setTimeout(
+                () => fail(Error("Video tải quá lâu")),
+                10000,
+              );
+              video.onloadeddata = () => {
+                clearTimeout(timeout);
+                video.videoWidth ? ok() : fail(Error("Thiếu hình ảnh"));
+              };
+              video.onerror = () => {
+                clearTimeout(timeout);
+                fail(Error("Trình duyệt không giải mã được video"));
+              };
+              video.src = url;
+              video.load();
+            });
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+        }
       }
       const res = await fetch("/upload", {
         method: "POST",
@@ -177,7 +227,10 @@ export function Sucrose({
       });
       if (!res.ok) throw Error("Không lưu được video");
       const name = await res.text();
-      const next = { ...saved, [item.path]: { name: item.name, scene: name } };
+      const next = {
+        ...saved,
+        [item.path]: { name: item.name, scene: name, type: item.type },
+      };
       save(next);
       localStorage.setItem(storage, JSON.stringify(next));
       await latestApply.current(name);
@@ -203,10 +256,37 @@ export function Sucrose({
           {v.name}
         </button>
       ))}
+      {Object.values(saved).some((v) => v.scene === scene && v.type === 5) && (
+        <>
+          <p>
+            Application · Mở nền trong Sucrose, sau đó chọn cửa sổ nền để đưa
+            lên sóng. Giữ tab Broadcast mở. Khi dừng, bản xem trước sẽ thay thế.
+          </p>
+          <button
+            onClick={async () => {
+              if (sharing) {
+                sharing.abort();
+                return;
+              }
+              const ctl = new AbortController();
+              share(ctl);
+              try {
+                await shareWindow(stationKey, ctl.signal);
+              } catch (e) {
+                if (!ctl.signal.aborted) show(String(e));
+              } finally {
+                share(undefined);
+              }
+            }}
+          >
+            {sharing ? "Dừng chia sẻ" : "Chọn cửa sổ Sucrose"}
+          </button>
+        </>
+      )}
       {open && (
         <>
           <p>
-            MP4 · tối đa 128 MB ·{" "}
+            GIF · Video · Web · URL · YouTube · Application · 128 MB ·{" "}
             <a
               href="https://github.com/Taiizor/Store"
               target="_blank"
@@ -237,28 +317,58 @@ export function Sucrose({
             </button>
           </p>
           <p role="status">
-            {message || (loading || !catalog.length ? "Đang tìm MP4…" : "")}
+            {message || (loading || !catalog.length ? "Đang tìm nền…" : "")}
           </p>
           <div className="scenes">
             {items.map((i) => (
-              <button
-                key={i.path}
-                disabled={!!busy}
-                onClick={() => download(i)}
-              >
-                <img
-                  loading="lazy"
-                  src={base(i.path) + encodeURIComponent(i.cover)}
-                  alt=""
-                />
-                {i.name} · {i.author}
-                <br />
-                {busy === i.path
-                  ? "Đang tải…"
-                  : saved[i.path]
-                    ? "Tải lại và dùng"
-                    : "Tải và dùng"}
-              </button>
+              <div key={i.path}>
+                <button
+                  style={{ width: "100%" }}
+                  disabled={!!busy}
+                  onClick={() => download(i)}
+                >
+                  <img
+                    loading="lazy"
+                    src={base(i.path) + encodeURIComponent(i.cover)}
+                    alt=""
+                  />
+                  {i.name} · {i.author} · {types[i.type]}
+                  <br />
+                  {busy === i.path
+                    ? "Đang tải…"
+                    : saved[i.path]
+                      ? "Tải lại và dùng"
+                      : [0, 3].includes(i.type)
+                        ? "Tải và dùng"
+                        : "Dùng nền"}
+                </button>
+                {i.type !== 0 && i.live.toLowerCase().endsWith(".gif") && (
+                  <button
+                    disabled={!!busy}
+                    onClick={() =>
+                      download({
+                        ...i,
+                        type: 0,
+                        path: i.path + "#gif",
+                        name: i.name + " · GIF",
+                        url: base(i.path) + encodeURIComponent(i.live),
+                      })
+                    }
+                  >
+                    Dùng GIF xem trước
+                  </button>
+                )}
+                <a
+                  target="_blank"
+                  rel="noreferrer"
+                  href={
+                    "https://github.com/Taiizor/Store/tree/develop/src/" +
+                    i.path.split("/").map(encodeURIComponent).join("/")
+                  }
+                >
+                  Nguồn
+                </a>
+              </div>
             ))}
           </div>
         </>

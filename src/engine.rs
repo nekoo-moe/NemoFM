@@ -12,7 +12,14 @@ use sysinfo::{ProcessesToUpdate, System};
 use tokio::sync::{mpsc, watch};
 type Sender<T> = watch::Sender<Arc<T>>;
 type Preload = tokio::task::JoinHandle<Result<Arc<Audio>>>;
+#[derive(Default)]
+struct Pending {
+    song: Value,
+    worker: Option<crate::youtube::Playback>,
+    failed: bool,
+}
 pub struct Engine {
+    upcoming: std::collections::VecDeque<Pending>,
     db: Connection,
     station: Station,
     tracks: Vec<Track>,
@@ -29,7 +36,7 @@ pub struct Engine {
     lines: Vec<Line>,
     source: String,
     provider: Option<tokio::task::JoinHandle<Result<Vec<Line>, &'static str>>>,
-    preload: Option<(String, Preload)>,
+    preload: Vec<(String, Preload)>,
     notice: String,
     notice_at: Instant,
     platform: String,
@@ -129,6 +136,7 @@ impl Engine {
             tracks,
             sim,
             youtube: None,
+            upcoming: Default::default(),
             output: None,
             audio: audio.context("No playable songs in music/")?,
             instance: String::new(),
@@ -140,7 +148,7 @@ impl Engine {
             lines: vec![],
             source: String::new(),
             provider: None,
-            preload: None,
+            preload: Vec::new(),
             notice: String::new(),
             notice_at: Instant::now(),
             platform: "Disconnected".into(),
@@ -287,23 +295,106 @@ impl Engine {
         list
     }
     fn prefetch(&mut self) {
-        let id = self
+        if self.youtube.is_some() {
+            self.preload.clear();
+            return;
+        }
+        let mut ids: Vec<_> = self
             .station
             .queue
-            .first()
-            .cloned()
-            .or_else(|| self.rotation().into_iter().next())
-            .map(|r| r.id);
-        if let Some(id) = id
-            && id != self.station.current.id
-            && self
-                .preload
-                .as_ref()
-                .is_none_or(|p| p.0 != id && p.1.is_finished())
-        {
-            let x = id.clone();
-            self.preload = Some((id, tokio::task::spawn_blocking(move || Audio::decode(&x))))
+            .iter()
+            .take(2)
+            .map(|r| r.id.clone())
+            .collect();
+        if ids.len() < 2 && !(ids.is_empty() && self.station.settings.repeat) {
+            ids.extend(
+                self.rotation()
+                    .into_iter()
+                    .filter(|r| r.id != self.station.current.id)
+                    .take(2 - ids.len())
+                    .map(|r| r.id),
+            )
         }
+        self.preload.retain(|(id, job)| {
+            if ids.contains(id) {
+                true
+            } else {
+                job.abort();
+                false
+            }
+        });
+        for id in ids {
+            if !self.preload.iter().any(|p| p.0 == id) {
+                let x = id.clone();
+                self.preload
+                    .push((id, tokio::task::spawn_blocking(move || Audio::decode(&x))));
+            }
+        }
+    }
+    async fn warm_queue(&mut self) {
+        for item in self.upcoming.iter_mut().take(2) {
+            if item.worker.is_none() && !item.failed {
+                let mut config = item.song.clone();
+                config["preload"] = json!(true);
+                item.worker = crate::youtube::Playback::open(&config, 0).await.ok();
+                item.failed = item.worker.is_none();
+            }
+            if let Some(p) = item.worker.as_mut()
+                && !matches!(p.poll(), Ok((_, false)))
+            {
+                item.failed = true;
+                item.worker = None;
+            }
+        }
+    }
+    async fn play_song(&mut self, song: Value) -> Result<()> {
+        let volume = self.station.settings.volume;
+        let entry = self
+            .upcoming
+            .iter()
+            .position(|p| p.song["video"] == song["video"]);
+        let warm = entry
+            .and_then(|i| self.upcoming.get_mut(i))
+            .and_then(|p| p.worker.take());
+        let playback = match warm {
+            Some(mut p) if p.seen.elapsed() < Duration::from_secs(15) => {
+                if p.send(&json!({"op":"activate","value":volume}))
+                    .await
+                    .is_ok()
+                {
+                    p
+                } else {
+                    crate::youtube::Playback::open(&song, volume).await?
+                }
+            }
+            _ => crate::youtube::Playback::open(&song, volume).await?,
+        };
+        if let Some(i) = entry {
+            self.upcoming.remove(i);
+        }
+        self.paused = true;
+        self.output = None;
+        self.youtube = Some(playback);
+        self.preload.clear();
+        self.instance = uuid::Uuid::new_v4().to_string();
+        self.station.votes.clear();
+        self.notice.clear();
+        self.error.clear();
+        self.lyrics()?;
+        self.snapshot()?;
+        Ok(())
+    }
+    async fn next_song(&mut self) -> Result<()> {
+        if let Some(q) = self.upcoming.front() {
+            let song = q.song.clone();
+            if self.play_song(song).await.is_ok() {
+                return Ok(());
+            }
+            self.upcoming.pop_front();
+        }
+        self.youtube = None;
+        self.begin()?;
+        self.snapshot()
     }
     async fn switch(&mut self, r: Request) -> Result<()> {
         ensure!(
@@ -315,8 +406,8 @@ impl Engine {
         let id = r.id.clone();
         let next = if self.station.current.id == id {
             self.audio.clone()
-        } else if self.preload.as_ref().is_some_and(|p| p.0 == id) {
-            self.preload.take().context("Preload lost")?.1.await??
+        } else if let Some(i) = self.preload.iter().position(|p| p.0 == id) {
+            self.preload.remove(i).1.await??
         } else {
             tokio::task::spawn_blocking(move || Audio::decode(&id)).await??
         };
@@ -329,12 +420,7 @@ impl Engine {
     }
     async fn advance(&mut self) -> Result<()> {
         let mut list = self.station.queue.clone();
-        let mut rotation = self.rotation();
-        if let Some((id, _)) = &self.preload
-            && let Some(i) = rotation.iter().position(|r| r.id == *id)
-        {
-            rotation.swap(0, i)
-        }
+        let rotation = self.rotation();
         list.extend(rotation);
         for r in list {
             if self.switch(r.clone()).await.is_ok() {
@@ -369,12 +455,7 @@ impl Engine {
         let s = &self.station;
         let c = &s.settings;
         let mut order = s.queue.clone();
-        let mut rotation = self.rotation();
-        if let Some((id, _)) = &self.preload
-            && let Some(i) = rotation.iter().position(|r| r.id == *id)
-        {
-            rotation.swap(0, i)
-        }
+        let rotation = self.rotation();
         order.extend(rotation.into_iter().filter(|q| q.id != s.current.id));
         let next: Vec<_> = order
             .iter()
@@ -386,6 +467,15 @@ impl Engine {
                     .map(|t| json!({"title":t.title,"name":r.name,"artist":t.artist}))
             })
             .collect();
+        let next = if self.youtube.is_some() || !self.upcoming.is_empty() {
+            self.upcoming
+                .iter()
+                .take(2)
+                .map(|q| json!({"title":q.song["title"],"artist":q.song["artist"],"name":""}))
+                .collect()
+        } else {
+            next
+        };
         let t = self.current()?;
         let message = json!({"type":"station","seekable":self.youtube.as_ref().is_none_or(|yt|yt.seekable),"instance":self.instance,"track":t,"duration":self.duration(),"name":if self.youtube.is_some(){""}else{&s.current.name},"lines":self.lines,"source":self.source,"quality":c.quality,"scene":c.scene,"revision":c.revision,"centered":c.centered,"safe":c.safe,"offset":i64::from(c.offset)+i64::from(*c.offsets.get(&t.id).unwrap_or(&0)),"next":next,"votes":s.votes.len(),"needed":c.needed(s.viewers),"notice":self.notice,"error":self.error});
         self.snap.send_replace(Arc::new(message.to_string()));
@@ -402,7 +492,7 @@ impl Engine {
             .query_map([], |r| r.get::<_, String>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(
-            json!({"settings":self.station.settings,"tracks":self.tracks,"queue":self.station.queue,"platform":self.platform,"sim":self.sim,"devices":self.devices,"logs":logs,"viewers":self.station.viewers,"cpu":p.map(|p|p.cpu_usage()),"memory":p.map(|p|p.memory()),"loading":self.provider.is_some()}),
+            json!({"youtubeQueue":self.upcoming.iter().map(|p|json!({"video":p.song["video"],"title":p.song["title"],"artist":p.song["artist"],"ready":p.worker.as_ref().is_some_and(|w|w.ready),"failed":p.failed})).collect::<Vec<_>>(),"prepared":self.preload.iter().filter(|p|p.1.is_finished()).map(|p|&p.0).collect::<Vec<_>>(),"settings":self.station.settings,"tracks":self.tracks,"queue":self.station.queue,"platform":self.platform,"sim":self.sim,"devices":self.devices,"logs":logs,"viewers":self.station.viewers,"cpu":p.map(|p|p.cpu_usage()),"memory":p.map(|p|p.memory()),"loading":self.provider.is_some()}),
         )
     }
     fn connect(&mut self, username: &str) -> Result<()> {
@@ -515,6 +605,10 @@ impl Engine {
                 get("op"),
                 "info"
                     | "ytOpen"
+                    | "ytAdd"
+                    | "ytNext"
+                    | "ytRemove"
+                    | "scene"
                     | "volume"
                     | "pause"
                     | "resume"
@@ -529,23 +623,36 @@ impl Engine {
             bail!("Close the YouTube player before changing the local program")
         }
         match get("op") {
+            "ytAdd" => {
+                ensure!(
+                    self.upcoming.len() < self.station.settings.capacity
+                        && !self.upcoming.iter().any(|p| p.song["video"] == v["video"]),
+                    "Bài đã có trong hàng đợi hoặc hàng đợi đầy"
+                );
+                self.upcoming.push_back(Pending {
+                    song: v.clone(),
+                    ..Default::default()
+                });
+                self.warm_queue().await;
+            }
+            "ytRemove" => {
+                self.upcoming.retain(|q| q.song["video"] != v["video"]);
+            }
+            "ytNext" => {
+                ensure!(
+                    get("instance") == self.instance && !self.upcoming.is_empty(),
+                    "Hàng đợi đã thay đổi"
+                );
+                self.next_song().await?;
+            }
             "ytOpen" => {
-                let playback =
-                    crate::youtube::Playback::open(&v, self.station.settings.volume).await?;
-                self.paused = true;
-                self.output = None;
-                self.youtube = Some(playback);
-                self.instance = uuid::Uuid::new_v4().to_string();
-                self.station.votes.clear();
-                self.notice.clear();
-                self.error.clear();
-                self.lyrics()?;
-                self.snapshot()?;
+                self.play_song(v.clone()).await?;
                 return Ok(json!({"instance":self.instance}));
             }
             "pause" | "resume" | "seek" | "volume" | "ytClose" if self.youtube.is_some() => {
                 ensure!(get("instance") == self.instance, "Playback changed");
                 if get("op") == "ytClose" {
+                    self.upcoming.clear();
                     self.youtube = None;
                     self.begin()?;
                     self.snapshot()?;
@@ -572,15 +679,22 @@ impl Engine {
                 return Ok(json!(true));
             }
             "info" => return self.diagnostics(),
-            "settings" => {
-                let new: Settings = serde_json::from_value(v["value"].clone())?;
+            "settings" | "scene" => {
+                let new: Settings = if get("op") == "scene" {
+                    let mut c = self.station.settings.clone();
+                    c.scene = get("scene").to_string();
+                    c.revision = c.revision.wrapping_add(1);
+                    c
+                } else {
+                    serde_json::from_value(v["value"].clone())?
+                };
                 new.validate()?;
                 ensure!(
                     self.tracks.iter().any(|t| new.allows(t)),
                     "Keep one track enabled"
                 );
                 ensure!(
-                    !new.scene.ends_with(".mp4") && new.scene != "custom.jpg"
+                    !new.scene.starts_with("wallpapers/") && !new.scene.starts_with("custom.")
                         || Path::new(&new.scene).is_file(),
                     "Import your scene first"
                 );
@@ -712,7 +826,7 @@ impl Engine {
                 self.station
                     .queue
                     .retain(|r| tracks.iter().any(|t| t.id == r.id));
-                self.preload = None;
+                self.preload.clear();
                 self.tracks = tracks;
                 self.devices = devices();
                 self.cache.clear();
@@ -794,16 +908,12 @@ impl Engine {
             self.notice.clear();
             self.snapshot()?
         }
+        self.warm_queue().await;
         if let Some(yt) = self.youtube.as_mut() {
             match yt.poll() {
-                Ok((_, true)) => {
-                    self.youtube = None;
-                    self.begin()?;
-                    self.snapshot()?;
-                }
+                Ok((_, true)) => self.next_song().await?,
                 Err(e) => {
-                    self.youtube = None;
-                    self.begin()?;
+                    self.next_song().await?;
                     self.error = e.to_string();
                     self.snapshot()?;
                 }
@@ -840,15 +950,6 @@ impl Engine {
                 self.error = e.to_string()
             }
             self.snapshot()?
-        }
-        if self.preload.as_ref().is_some_and(|p| p.1.is_finished())
-            && self
-                .station
-                .queue
-                .first()
-                .is_some_and(|q| self.preload.as_ref().is_some_and(|p| p.0 != q.id))
-        {
-            self.prefetch()
         }
         self.seq += 1;
         let playing = !self.paused && self.output.is_some();

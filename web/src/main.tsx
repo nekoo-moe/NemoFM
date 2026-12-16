@@ -1,3 +1,4 @@
+import { Wallpaper } from "./Wallpaper";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Timeline, displayTime } from "./clock.ts";
@@ -91,7 +92,11 @@ function Scene({ s }: { s: Station }) {
       {scene === "custom.jpg" && (
         <img className="photo visible" src={"/custom.jpg?" + s.revision} />
       )}
-      {scene.endsWith(".mp4") && (
+      {scene.endsWith(".json") && <Wallpaper key={scene} scene={scene} />}
+      {scene.endsWith(".gif") && (
+        <img className="photo visible" src={"/" + scene} />
+      )}
+      {/\.(mp4|webm)$/.test(scene) && (
         <video
           className="photo visible"
           muted

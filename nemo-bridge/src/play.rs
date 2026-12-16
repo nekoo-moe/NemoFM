@@ -20,6 +20,60 @@ use std::{
     time::{Duration, Instant},
 };
 
+use nemo_audio::sink::{AudioSink, SinkError, SinkFactory};
+use nemo_core::{
+    audio::{AudioFormat, Codec},
+    services::{ByteSource, StreamOpener},
+    stream::{ResolvedStream, StreamError, StreamResolver},
+};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+// NemoMusic calls SinkFactory after opening and probing the decoder. Hold
+// prepared tracks here so no device opens and no samples elapse while queued.
+struct Gate {
+    device: DeviceSinkFactory,
+    released: Arc<AtomicBool>,
+    ready: Arc<AtomicBool>,
+}
+impl SinkFactory for Gate {
+    fn open(&self, format: AudioFormat) -> Result<Box<dyn AudioSink>, SinkError> {
+        self.ready.store(true, Relaxed);
+        while !self.released.load(Relaxed) {
+            std::thread::park_timeout(Duration::from_millis(10));
+        }
+        self.device.open(format)
+    }
+}
+struct CheckedOpener {
+    http: HttpStreamOpener,
+    opus: Arc<AtomicBool>,
+}
+fn container(header: &[u8; 12]) -> Option<Codec> {
+    if header.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) || header.starts_with(b"OggS") {
+        Some(Codec::Opus)
+    } else if &header[4..8] == b"ftyp" {
+        Some(Codec::Aac)
+    } else {
+        None
+    }
+}
+impl StreamOpener for CheckedOpener {
+    fn open(&self, stream: &ResolvedStream) -> Result<Box<dyn ByteSource>, StreamError> {
+        let mut bytes = self.http.open(stream)?;
+        let mut header = [0; 12];
+        bytes
+            .read_exact(&mut header)
+            .and_then(|_| bytes.rewind())
+            .map_err(|_| StreamError::Network("Incomplete audio header".into()))?;
+        let kind = container(&header);
+        if matches!(stream.info.codec, Codec::Opus | Codec::Aac) && kind.is_none() {
+            return Err(StreamError::Network("Invalid audio container".into()));
+        }
+        self.opus.store(kind == Some(Codec::Opus), Relaxed);
+        Ok(bytes)
+    }
+}
+
 pub fn run() {
     let Ok(rt) = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -65,18 +119,31 @@ pub fn run() {
         std::process::exit(0)
     });
 
-    use nemo_core::audio::Codec;
+    let released = Arc::new(AtomicBool::new(song["preload"] != true));
+    let ready = Arc::new(AtomicBool::new(false));
+    let opus = Arc::new(AtomicBool::new(false));
+    let mut alternate = Codec::Aac;
+    let warm = HttpStreamOpener::default();
+    std::thread::spawn(move || warm.prepare());
     let mut volume = song["volume"].as_u64().unwrap_or(25).min(100) as u8;
-    let started_at = Instant::now();
-    'attempt: for (attempt, codec) in [None, Some(Codec::Aac), Some(Codec::Opus)]
-        .into_iter()
-        .enumerate()
-    {
+    let mut started_at = Instant::now();
+    'attempt: for attempt in 0..3 {
+        let codec = match attempt {
+            0 => None,
+            1 => Some(alternate),
+            _ => Some(if alternate == Codec::Aac {
+                Codec::Opus
+            } else {
+                Codec::Aac
+            }),
+        };
+        ready.store(false, Relaxed);
         // Keep the same codec selection and stream checks as NemoMusic.
         let installed = locate_yt_dlp();
         let fallback = installed
             .clone()
             .map_or_else(YtDlpResolver::new, YtDlpResolver::with_program)
+            .with_fast_args(attempt < 2)
             .with_handle(handle.clone());
         if installed.is_none() {
             nemo_ytm::ytdlp::managed::start_in_background(
@@ -88,7 +155,9 @@ pub fn run() {
         }
         let store = std::env::var_os("LOCALAPPDATA").map(|dir| {
             Arc::new(StreamStore::open(
-                std::path::PathBuf::from(dir).join("NemoFM/cache/music.json"),
+                std::path::PathBuf::from(dir)
+                    .join("NemoFM/cache/tracks")
+                    .join(format!("{id}.json")),
             ))
         });
         let codecs = match codec {
@@ -103,17 +172,24 @@ pub fn run() {
             None,
         );
         let player = Player::spawn(PlayerDeps {
-            resolver,
+            resolver: resolver.clone(),
             request: nemo_core::stream::StreamRequest {
                 prefer_codec: codec,
                 ..Default::default()
             },
-            opener: Arc::new(HttpStreamOpener::default()),
+            opener: Arc::new(CheckedOpener {
+                http: HttpStreamOpener::default(),
+                opus: opus.clone(),
+            }),
             segments: None,
-            sink_factory: Arc::new(DeviceSinkFactory::new(OutputSelection {
-                device: None,
-                options: Default::default(),
-            })),
+            sink_factory: Arc::new(Gate {
+                ready: ready.clone(),
+                released: released.clone(),
+                device: DeviceSinkFactory::new(OutputSelection {
+                    device: None,
+                    options: Default::default(),
+                }),
+            }),
             local: None,
             offline: None,
             url_resolver: None,
@@ -129,6 +205,13 @@ pub fn run() {
             while let Ok(v) = rx.try_recv() {
                 let n = v["value"].as_f64().unwrap_or_default();
                 player.send(match v["op"].as_str().unwrap_or_default() {
+                    "activate" => {
+                        volume = v["value"].as_u64().unwrap_or(0).min(100) as u8;
+                        player.send(Cmd::SetVolume(volume));
+                        released.store(true, Relaxed);
+                        started_at = Instant::now();
+                        continue;
+                    }
                     "pause" => Cmd::Pause,
                     "resume" => Cmd::Resume,
                     "seek" => {
@@ -154,6 +237,19 @@ pub fn run() {
                         // Only retry startup. Never replay an already audible song from the beginning.
                         if !started && attempt < 2 && started_at.elapsed() < Duration::from_secs(40)
                         {
+                            if let Some(video) = track.video_id.as_ref() {
+                                resolver.stream_failed(video);
+                            }
+                            if attempt == 0 {
+                                alternate = if opus.load(Relaxed) {
+                                    Codec::Aac
+                                } else {
+                                    Codec::Opus
+                                };
+                            }
+                            if std::env::var_os("NEMO_DIAG").is_some() {
+                                eprintln!("startup attempt {} failed: {}", attempt + 1, message);
+                            }
                             continue 'attempt;
                         }
                         message
@@ -165,6 +261,11 @@ pub fn run() {
                 };
                 println!("{}", json!({"error":err}));
                 return;
+            }
+            if ready.load(Relaxed) && !released.load(Relaxed) {
+                println!("{}", json!({"ready":true,"pos":0,"playing":false}));
+                std::thread::sleep(Duration::from_millis(40));
+                continue;
             }
             let s = player.snapshot();
             let playing = s.state == PlayState::Playing;
@@ -185,7 +286,17 @@ pub fn run() {
                 "{}",
                 json!({"pos":pos,"playing":playing,"duration":s.duration.map_or(0.,|d|d.as_secs_f64())})
             );
-            std::thread::sleep(Duration::from_millis(if playing { 100 } else { 200 }));
+            std::thread::sleep(Duration::from_millis(if playing { 80 } else { 40 }));
         }
     }
+}
+
+#[test]
+fn stream_headers() {
+    assert_eq!(container(b"<!DOCTYPE ht"), None);
+    assert_eq!(container(b"\0\0\0 ftypM4A "), Some(Codec::Aac));
+    assert_eq!(
+        container(&[26, 69, 223, 163, 0, 0, 0, 0, 0, 0, 0, 0]),
+        Some(Codec::Opus)
+    );
 }

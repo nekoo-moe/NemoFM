@@ -124,6 +124,7 @@ pub struct Playback {
     pub track: Track,
     pub position: f64,
     pub rate: f64,
+    pub ready: bool,
     pub playing: bool,
     pub seekable: bool,
     pub seen: Instant,
@@ -163,6 +164,7 @@ impl Playback {
             track,
             position: 0.,
             rate: 1.,
+            ready: false,
             playing: false,
             seekable: false,
             seen: Instant::now(),
@@ -222,6 +224,7 @@ impl Playback {
                     if sample["ended"] == true {
                         return Ok((changed, true));
                     }
+                    self.ready = sample["ready"] == true;
                     sample["seq"] = json!(self.seq + 1);
                     changed |= self.update(&sample)?;
                 }

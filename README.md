@@ -54,5 +54,15 @@ See [architecture](docs/architecture.md), [OBS setup](docs/obs.md), [QA and limi
 
 ## Sucrose Store
 
-Open Broadcast → Sucrose Store and search for “Pond Rain”. Choose “Tải và dùng” to download and apply an MP4. NemoFM reads the public [Sucrose catalog](https://github.com/Taiizor/Store) on demand. Each page checks eight entries and displays non-adult, directly hosted MP4s only. Downloads are limited to 128 MiB, checked in the browser, and stored under `wallpapers/`. Saved shortcuts are local to this browser. “Use imported MP4” restores the last manual video import. Check the creator’s broadcast permissions for each wallpaper.
+Open Broadcast → Sucrose Store. Search the [public catalog](https://github.com/Taiizor/Store) by title or category. The adult filter stays on. Each page checks eight entries.
+
+- GIF and browser-compatible MP4/WebM files download to `wallpapers/` (128 MiB per file).
+- URL, Web and YouTube save a local reference and need a connection. HTTPS sites and videos must permit framing. Web runs sandboxed and some projects need Sucrose-specific APIs. Use “Dùng GIF xem trước” for an animated preview if the source is incompatible.
+- Application uses window capture. Run a trusted wallpaper in Sucrose, select the wallpaper in NemoFM and choose “Chọn cửa sổ Sucrose”. Only share the intended window. Keep Broadcast open. Switching tabs in NemoFM stops sharing. NemoFM does not launch downloaded executables.
+
+Shortcuts are local to the browser. “Use imported MP4” restores your manual video. Check the creator’s broadcast permissions.
+
+## Music queue
+
+Use “+ Hàng đợi” on search results or playlists and “Phát hàng đợi” to start. The first two waiting tracks are prepared silently. “Đã tải trước” means the stream has passed the decoder probe. “Bài tiếp” advances immediately. “Đóng” clears this session queue and returns to the paused local station. The separate local request queue also prepares its next two tracks. Run `node web/queue.test.mjs` with the simulation server running to verify transitions at volume zero.
 

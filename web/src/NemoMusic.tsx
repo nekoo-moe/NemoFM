@@ -33,9 +33,13 @@ async function call(
 export const NemoMusic = memo(function NemoMusic({
   token,
   active,
+  queued,
+  enqueue,
 }: {
   token: string;
   active: string;
+  queued: { video: string }[];
+  enqueue: (video: string) => void;
 }) {
   const [connected, connect] = useState(false),
     [busy, setBusy] = useState(""),
@@ -192,6 +196,12 @@ export const NemoMusic = memo(function NemoMusic({
               {song.duration > 0 ? " · " + displayTime(song.duration) : ""}
             </small>
           </span>
+          <button
+            disabled={queued.some((q) => q.video === song.video)}
+            onClick={() => enqueue(song.video)}
+          >
+            + Hàng đợi
+          </button>
           <button
             disabled={!!opening}
             className={active === "yt:" + song.video ? "selected" : ""}
