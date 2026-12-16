@@ -1,0 +1,1 @@
+1920 × 1080 master, proportional 1280 × 720. Top station and local time. Center-left verse at 42% height with room for wrapping. Lower left record and progress, lower right next two songs. Bottom instruction and vote rail. Transparent sources preserve geometry. Mobile viewers should watch landscape. Portrait output is outside scope.

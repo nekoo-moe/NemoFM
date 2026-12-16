@@ -1,0 +1,194 @@
+[
+  {
+    "width": 1920,
+    "label": "word",
+    "center": 0.39499421296296294,
+    "styles": [
+      {
+        "family": "\"Be Vietnam Pro\", \"Noto Sans\", \"Segoe UI\", Roboto, Arial, sans-serif",
+        "weight": "700",
+        "style": "normal",
+        "spacing": "normal",
+        "height": 1.333
+      }
+    ],
+    "fits": true,
+    "active": [
+      "BeVietnamPro-Bold"
+    ],
+    "previous": [
+      "BeVietnamPro-Bold"
+    ],
+    "upcoming": [
+      "BeVietnamPro-Bold"
+    ]
+  },
+  {
+    "width": 1920,
+    "label": "next line",
+    "center": 0.39499421296296294,
+    "styles": [
+      {
+        "family": "\"Be Vietnam Pro\", \"Noto Sans\", \"Segoe UI\", Roboto, Arial, sans-serif",
+        "weight": "700",
+        "style": "normal",
+        "spacing": "normal",
+        "height": 1.333
+      }
+    ],
+    "fits": true,
+    "active": [
+      "BeVietnamPro-Bold"
+    ],
+    "previous": [
+      "BeVietnamPro-Bold"
+    ],
+    "upcoming": [
+      "BeVietnamPro-Bold"
+    ]
+  },
+  {
+    "width": 1920,
+    "label": "long",
+    "center": 0.39499421296296294,
+    "styles": [
+      {
+        "family": "\"Be Vietnam Pro\", \"Noto Sans\", \"Segoe UI\", Roboto, Arial, sans-serif",
+        "weight": "700",
+        "style": "normal",
+        "spacing": "normal",
+        "height": 1.333
+      }
+    ],
+    "fits": true,
+    "active": [
+      "BeVietnamPro-Bold"
+    ],
+    "previous": [
+      "BeVietnamPro-Bold"
+    ],
+    "upcoming": [
+      "BeVietnamPro-Bold"
+    ]
+  },
+  {
+    "width": 1920,
+    "label": "syllable",
+    "center": 0.39499421296296294,
+    "styles": [
+      {
+        "family": "\"Be Vietnam Pro\", \"Noto Sans\", \"Segoe UI\", Roboto, Arial, sans-serif",
+        "weight": "700",
+        "style": "normal",
+        "spacing": "normal",
+        "height": 1.333
+      }
+    ],
+    "fits": true,
+    "active": [
+      "BeVietnamPro-Bold"
+    ],
+    "previous": [
+      "BeVietnamPro-Bold"
+    ],
+    "upcoming": [
+      "BeVietnamPro-Bold"
+    ]
+  },
+  {
+    "width": 1280,
+    "label": "word",
+    "center": 0.39498697916666664,
+    "styles": [
+      {
+        "family": "\"Be Vietnam Pro\", \"Noto Sans\", \"Segoe UI\", Roboto, Arial, sans-serif",
+        "weight": "700",
+        "style": "normal",
+        "spacing": "normal",
+        "height": 1.333
+      }
+    ],
+    "fits": true,
+    "active": [
+      "BeVietnamPro-Bold"
+    ],
+    "previous": [
+      "BeVietnamPro-Bold"
+    ],
+    "upcoming": [
+      "BeVietnamPro-Bold"
+    ]
+  },
+  {
+    "width": 1280,
+    "label": "next line",
+    "center": 0.39498697916666664,
+    "styles": [
+      {
+        "family": "\"Be Vietnam Pro\", \"Noto Sans\", \"Segoe UI\", Roboto, Arial, sans-serif",
+        "weight": "700",
+        "style": "normal",
+        "spacing": "normal",
+        "height": 1.333
+      }
+    ],
+    "fits": true,
+    "active": [
+      "BeVietnamPro-Bold"
+    ],
+    "previous": [
+      "BeVietnamPro-Bold"
+    ],
+    "upcoming": [
+      "BeVietnamPro-Bold"
+    ]
+  },
+  {
+    "width": 1280,
+    "label": "long",
+    "center": 0.39498697916666664,
+    "styles": [
+      {
+        "family": "\"Be Vietnam Pro\", \"Noto Sans\", \"Segoe UI\", Roboto, Arial, sans-serif",
+        "weight": "700",
+        "style": "normal",
+        "spacing": "normal",
+        "height": 1.333
+      }
+    ],
+    "fits": true,
+    "active": [
+      "BeVietnamPro-Bold"
+    ],
+    "previous": [
+      "BeVietnamPro-Bold"
+    ],
+    "upcoming": [
+      "BeVietnamPro-Bold"
+    ]
+  },
+  {
+    "width": 1280,
+    "label": "syllable",
+    "center": 0.39498697916666664,
+    "styles": [
+      {
+        "family": "\"Be Vietnam Pro\", \"Noto Sans\", \"Segoe UI\", Roboto, Arial, sans-serif",
+        "weight": "700",
+        "style": "normal",
+        "spacing": "normal",
+        "height": 1.333
+      }
+    ],
+    "fits": true,
+    "active": [
+      "BeVietnamPro-Bold"
+    ],
+    "previous": [
+      "BeVietnamPro-Bold"
+    ],
+    "upcoming": [
+      "BeVietnamPro-Bold"
+    ]
+  }
+]

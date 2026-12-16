@@ -1,0 +1,25 @@
+{
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tiktok-live-connector": "^2.6.0"
+  },
+  "name": "nemofm-studio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && vite build",
+    "test": "node --experimental-strip-types --test clock.test.mjs socket.test.mjs",
+    "qa": "cd .. && node web/qa.mjs",
+    "integration": "cd .. && node web/integration.mjs"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3"
+  }
+}

@@ -1,0 +1,103 @@
+/* Typography and swipe defaults adapted from Braccato core, MIT. */
+.verse {
+  position: absolute;
+  left: var(--edge);
+  width: 58%;
+  top: 39.5%;
+  transform: translateY(-50%);
+  font-family:
+    "Be Vietnam Pro", "Noto Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  font-style: normal;
+  font-weight: 700;
+  font-synthesis: none;
+  letter-spacing: normal;
+  line-height: 1.333;
+  color: white;
+}
+.verse.centered {
+  left: 21%;
+  text-align: center;
+}
+.current {
+  font-size: 4.05vw;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  min-height: 5.4vw;
+  align-content: center;
+}
+.prior,
+.following {
+  position: absolute;
+  width: 100%;
+}
+.prior {
+  bottom: calc(100% + 1.55vw);
+}
+.following {
+  top: calc(100% + 1.55vw);
+}
+.neighbor,
+.subline {
+  font-size: 1.92vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-block: 0.12em;
+  margin-block: -0.12em;
+  color: #e3e6e6;
+  opacity: 0.61;
+}
+.prior {
+  opacity: 0.47;
+}
+.faint {
+  margin-top: 1.04vw;
+  opacity: 0.34;
+}
+.subline {
+  font-size: 1.4vw;
+  margin-bottom: 1vw;
+  color: var(--accent);
+  opacity: 1;
+}
+.break {
+  font-size: 2vw;
+  color: var(--accent);
+}
+.word-group,
+.word {
+  display: inline-block;
+  vertical-align: baseline;
+  max-width: 100%;
+}
+.word-group {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.word {
+  position: relative;
+  color: rgb(255 255 255 / 0.65);
+}
+.word > span {
+  position: absolute;
+  inset: 0;
+  color: white;
+  pointer-events: none;
+  user-select: none;
+  mask-image: linear-gradient(
+    to right,
+    black var(--edge-lit, -20%),
+    transparent calc(var(--edge-lit, -20%) + 10%)
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  .verse {
+    animation: lyric-rise 0.33s var(--ease);
+  }
+  @keyframes lyric-rise {
+    from {
+      opacity: 0.42;
+      transform: translateY(calc(-50% + 1.15vw));
+    }
+  }
+}

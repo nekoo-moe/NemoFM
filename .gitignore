@@ -1,0 +1,9 @@
+target/
+.research/
+web/node_modules/
+web/dist/
+*.sqlite*
+*.token
+*.log
+custom.*
+

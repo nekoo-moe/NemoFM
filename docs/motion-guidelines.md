@@ -1,0 +1,1 @@
+Enter lyrics over 400ms ease-out from just below baseline. Highlight only supplied intervals. Crossfade scenes over 1.6 seconds. Scale light with filtered playback energy. Drop to still photography on low or reduced motion. Use frame time to reduce work under load.

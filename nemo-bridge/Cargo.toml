@@ -1,0 +1,17 @@
+[workspace]
+[package]
+name="nemofm-nemo"
+version="0.1.0"
+edition="2024"
+license="GPL-3.0-only"
+[dependencies]
+serde_json="1"
+tokio={version="=1.54.1",features=["rt-multi-thread","macros","time"]}
+nemo-core={git="https://github.com/nekoo-moe/NemoMusic",rev="5020aff00bf2bdc59c922e32970b296d885e9fcc"}
+nemo-secrets={git="https://github.com/nekoo-moe/NemoMusic",rev="5020aff00bf2bdc59c922e32970b296d885e9fcc"}
+nemo-signin={git="https://github.com/nekoo-moe/NemoMusic",rev="5020aff00bf2bdc59c922e32970b296d885e9fcc"}
+nemo-ytm={git="https://github.com/nekoo-moe/NemoMusic",rev="5020aff00bf2bdc59c922e32970b296d885e9fcc"}
+nemo-audio={git="https://github.com/nekoo-moe/NemoMusic",rev="5020aff00bf2bdc59c922e32970b296d885e9fcc"}
+[profile.dev]
+debug=0
+
