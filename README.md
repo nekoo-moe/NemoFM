@@ -1,84 +1,140 @@
-# NemoFM · Night Radio
+# NemoFM
+**English** · [Tiếng Việt](README.vi.md)
 
-NemoFM plays music on Windows and turns TikTok LIVE comments into song requests. The browser overlay shows synchronized lyrics, the queue and skip votes in landscape or portrait.
+NemoFM is a Windows music station for TikTok LIVE. Viewers request tracks in chat. The host controls playback in a private dashboard, while a separate browser overlay shows synchronized lyrics, artwork, queue positions and skip votes.
 
-## Two-PC setup
+[Install](#install) · [TikTok LIVE Studio](#live) · [Cloudflare Tunnel](#tunnel) · [Chat commands](#commands) · [Troubleshooting](#help)
 
-### NemoFM Studio on the local PC
+![NemoFM Studio on the host PC with a 16:9 preview and local library](docs/screenshots/nemofm-local.png)
 
-The host controls playback and previews the 16:9 overlay alongside the music library.
+| Setup | Where to run NemoFM | Overlay source |
+|---|---|---|
+| One PC | Same PC as LIVE Studio | `http://127.0.0.1:3791/overlay` |
+| Two PCs, short test | Host PC | [Temporary tunnel](#temporary) |
+| Two PCs, regular shows | Host PC | [Your own domain](#domain) |
 
-![NemoFM Studio showing Dư Âm, the upcoming tracks and playback controls](docs/screenshots/nemofm-local.png)
+<a id="install"></a>
+## Install on Windows x64
 
-### TikTok LIVE Studio on the rented PC
+Use a Windows desktop session with a working audio output. Install [Git](https://git-scm.com/download/win), [Rust via rustup](https://rustup.rs/) with the stable MSVC toolchain, [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with **Desktop development with C++** and the Windows SDK, [CMake](https://cmake.org/download/) on `PATH`, [Node.js](https://nodejs.org/) 22.23+ with npm, and [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for sign-in.
 
-The Link source displays the 9:16 overlay through Cloudflare Tunnel. The tunnel carries the visuals. Audio from the local player needs a separate route to the broadcast PC.
-
-![TikTok LIVE Studio preview with portrait lyrics, album artwork, request instructions and the next track](docs/screenshots/tiktok-live-studio.png)
-
-More overlay examples · [1080p](docs/screenshots/rain-1080.jpg) · [720p](docs/screenshots/rain-720.jpg) · [Amber Rain](docs/screenshots/amber-1080.jpg)
-
-## First run
-
-Install stable Rust MSVC, Visual Studio C++ build tools with Windows SDK, CMake for the bundled Opus decoder, and Node 22.23 or newer with npm. Use PowerShell from the project directory. With the existing release build you can start directly. A clean build downloads locked dependencies.
+Open a new PowerShell window. The first build downloads dependencies and compiles the web interface, NemoMusic helper and station engine.
 
 ~~~powershell
+git clone https://github.com/nekoo-moe/NemoFM.git
+Set-Location NemoFM
 .\scripts\build.ps1
-.\scripts\start.ps1
+.\target\release\nemofm.exe --paused
 ~~~
 
-The engine starts playing immediately. Follow the **private dashboard URL printed in the terminal**. The fragment contains a fresh key, removed from the address bar on load. Keep that terminal private. For a separate tab use the key in station.token. Open [the overlay](http://127.0.0.1:3791/overlay) to view the public output. The server listens only on IPv4 loopback. Stop with Ctrl+C. Close the running executable before rebuilding on Windows.
+1. Open the private dashboard link printed in the terminal. Alternatively, open [Dashboard](http://127.0.0.1:3791/dashboard) and enter the key from `station.token`. A normal restart generates a new key.
+2. In **Studio**, select an output and play a bundled track. Open [Overlay](http://127.0.0.1:3791/overlay) to check the playback clock.
+3. Keep the terminal open. Stop with `Ctrl+C`. For future sessions, run the last command again or double-click `Start-NemoFM.cmd` to start with playback enabled.
 
-For practice, run `.\scripts\start.ps1 -Simulate` instead. Use port 3792 and simulation.token. This uses a separate SQLite database, disables real channel connections and enables Audience test events. Media files including custom uploads are shared. Avoid running both modes at once on the same device.
+> **Keep the station key private.** Never capture the terminal or dashboard on stream. Keep token files, databases, settings exports and sign-in data off GitHub.
 
-## YouTube Music
+### Choose music and visuals
 
-Open **YouTube Music** in the private studio. Choose **Đăng nhập** for your NemoMusic library. The Windows account service uses the same WebView2 profile and credential store as NemoMusic. Search by title or artist, with or without Vietnamese diacritics, or open **Đã thích** or **Danh sách phát**. Select **Phát**. Switch songs directly in the results. **Đóng** returns to the paused local station.
+- **YouTube Music** — Select **Đăng nhập** to use your [NemoMusic](https://github.com/nekoo-moe/NemoMusic) library. Search by title and artist, then choose **Phát** or **+ Hàng đợi**. The first two waiting songs preload silently. **Đóng** clears the YouTube Music queue and returns to the paused local player.
+- **Studio** — Add FLAC, WAV, MP3, Ogg Vorbis or supported AAC/M4A files to `music/`, then select **Rescan**. Keep at least one playable local track. Pair `Artist - Title.flac` with matching `.jpg`, `.lrc`, `.ttml` or `.txt` files.
+- **Lyrics** — Choose local files or online providers including Better Lyrics, AMLL and LRCLIB. Online lookups may send track metadata. **Local only** disables them. Positive offsets show lyrics earlier.
+- **Broadcast** — Choose a photo, import a muted looping video or browse the [Sucrose Store](https://github.com/Taiizor/Store). Browser support varies. Try the GIF preview if a wallpaper cannot be embedded. For application wallpapers, capture only the intended Sucrose window and keep Broadcast open.
 
-NemoFM starts NemoMusic's native audio engine in nemofm-nemo.exe on the default Windows output. The helper uses NemoMusic's installer for its checksum-checked yt-dlp dependency if missing. Playback uses the standard resolver, without sending account cookies from the studio. Premium-only or unavailable recordings may fail. A disabled seek bar indicates an unindexed source. Keep NemoFM running. The dashboard can be reloaded during playback.
+Use music and visuals you have permission to broadcast. The original-recording filter uses metadata and may miss mislabeled remixes.
 
-For broadcast capture, use a single output route. Capture nemofm-nemo.exe for YouTube Music, nemofm.exe for local music, or the shared audio device once. Do not combine device and application capture. Use authorized recordings. TikTok requests search YouTube Music during playback. Each viewer can queue one song. Following, sharing and 200 likes together boost a song one place once per LIVE. Ten cumulative verified gift coins promote it to position two. Songs play for at most six minutes.
+<a id="live"></a>
+## Set up TikTok LIVE Studio
 
-### Original recordings
+![TikTok LIVE Studio on a rented PC previewing the portrait overlay](docs/screenshots/tiktok-live-studio.png)
 
-NemoFM excludes marked remixes and alternate versions during library indexing and catalog lookup. Local requests and YouTube search reject remix terms. Song selection uses server-returned IDs. Nơi Này Có Anh is pinned to Sơn Tùng M-TP's catalog recording qHpE45b4INk. Local copies must match the artist and title. Other tracks rely on labels in the title, artist, album and local path. Mislabelled audio can pass and words like “Mix” can cause false matches.
+1. Create a scene. Choose **Mobile view** for portrait or a landscape scene for widescreen. Add a **Link** source using the overlay URL for your setup. On a second PC, [configure the tunnel](#tunnel) first.
+2. Set the browser source size to **1080 × 1920** for portrait, **1920 × 1080** for landscape or **1280 × 720** for lower load. Start at 30 FPS. Fit the source to the scene and check the mobile preview. NemoFM follows the browser viewport. If the Link source cannot change size, capture a separate browser window sized to the target aspect ratio.
+3. **Route audio once.** On one PC, capture system audio or capture the apps individually (`nemofm-nemo.exe` for YouTube Music, `nemofm.exe` for local tracks). On two PCs, send the host's audio output to an input on the broadcast PC using an audio interface or network audio software. Select that input in LIVE Studio and verify the meters before going live.
+4. Start the LIVE in TikTok. On the host, open **Dashboard → Audience**, enter the TikTok username **without @**, and select **Connect**. Wait for **Connected**, then ask a viewer to send `!play Mở Lời boum`. Check for the viewer's name next to the queued track.
 
-## Program a station
+**ON AIR** describes local playback. **Connected** describes the TikTok chat connection. Comments sent before connection are not replayed.
 
-- Put authorized FLAC, WAV, MP3, Ogg Vorbis or supported AAC/M4A files in music/. Use Artist - Title as the basename if tags are missing. Add same-name .jpg, .lrc, .ttml or .txt files and select Rescan. The bundled three original instrumental tracks include one with Vietnamese verse scored to the melody. No synthetic singing. Keep at least one playable track.
-- Studio allows queueing, removal, moving up, switching devices, skip and seek. The queue playlist importer accepts UTF-8 M3U with paths relative to music/ or rooted at music/. Only indexed items are accepted. An empty queue falls back to library rotation. Repeat takes priority over automatic advance.
-- Lyrics can import a track override to SQLite. Embedded timestamps use seconds internally. Set Local only to prevent metadata requests. Local first can query Better Lyrics, AMLL and LRCLIB if no local file matches. Online queries may send song title, artist, album and duration. Set BETTER_LYRICS_API_KEY on the server if available. Positive offsets show words earlier. Use the song-specific adjustment for an alternate intro.
-- Broadcast changes the packed photos or imports one JPEG or muted looping MP4 up to 128 MiB. Use a codec supported by your browser source. Uploading replaces the custom file for that format. The side margin setting accepts 4–10 percent.
-- Audience connects the unofficial reader to a channel name without @. It may contact third-party services used by tiktok-live-connector. No account cookies or access keys are requested by NemoFM. Confirm platform permissions first. Stream commands include !play, !request title - artist, !nhac, !skip, !boqua, !queue, !now, !remove, !huy and !help. Feedback appears on the overlay. No messages are posted to TikTok. Configure extra command aliases in exported settings, for example `"aliases":{"!song":"!play"}`. Blocked IDs and track restrictions affect future requests. Skip counts individual chat messages, including repeated sends by the same viewer. The default threshold is 30 per song. Duplicate delivery of the same message ID counts once.
-- System displays the Rust process CPU and memory, device latency, browser RTT and retained event history. Treat exported settings, local SQLite databases and token files as private. No remote administration. On-air means the local program is running, independent of TikTok connectivity.
+<a id="tunnel"></a>
+## Cloudflare Tunnel for two PCs
 
-## Verification
+Run `cloudflared` on the **NemoFM host**. On the broadcast PC, `127.0.0.1` points back to the broadcast PC. The tunnel carries the overlay and its live data over HTTPS and WebSocket, **not the music audio**.
+
+> The dashboard, control API and overlay share port 3791. Protect the entire hostname. Never port-forward 3791, bypass authentication for the whole site or put the station key in the overlay URL.
+
+Download the [official Windows x64 binary](https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe) to the host. In a separate PowerShell window, run the following from the download folder. Keep this window open for a temporary tunnel.
 
 ~~~powershell
-cargo fmt --check
-cargo clippy --workspace --all-targets
-cargo test --workspace
-cargo test --test lrclib -- --ignored
-cargo build --release
-npm.cmd test --prefix web
-npm.cmd run build --prefix web
+.\cloudflared-windows-amd64.exe --version
+Invoke-RestMethod http://127.0.0.1:3791/health
 ~~~
 
-For browser checks, start the simulation with the bundled music, install the matching Chromium with `web\node_modules\.bin\playwright.cmd install chromium`, then run `node web/integration.mjs` and `node web/qa.mjs` from the repository root. These tests change only the simulation database, including volume, queue and imported lyrics. Reset the volume before listening. The optional score generator requires Python, NumPy and SoundFile. Audio is already included.
+<a id="temporary"></a>
+### A. Temporary URL without a domain
 
-See [architecture](docs/architecture.md), [OBS setup](docs/obs.md), [QA and limits](docs/verification.md), [provider matrix](docs/provider-compatibility.md) and [credits](THIRD_PARTY_NOTICES.md).
+When the health check returns `ok`, replace the sample address with your email. Use a build that supports [email-restricted Quick Tunnels](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/). If the flag is unavailable, update the binary or use option B.
 
-## Sucrose Store
+~~~powershell
+.\cloudflared-windows-amd64.exe tunnel --url http://127.0.0.1:3791 --allowed-mail you@example.com
+~~~
 
-Open Broadcast → Sucrose Store. Search the [public catalog](https://github.com/Taiizor/Store) by title or category. The adult filter stays on. Each page checks eight entries.
+Append `/overlay` to the generated URL, for example `https://random-host.trycloudflare.com/overlay`. Authenticate on the broadcast PC. The URL changes when you restart the tunnel. Use this only for testing.
 
-- GIF and browser-compatible MP4/WebM files download to `wallpapers/` (128 MiB per file).
-- URL, Web and YouTube save a local reference and need a connection. HTTPS sites and videos must permit framing. Web runs sandboxed and some projects need Sucrose-specific APIs. Use “Dùng GIF xem trước” for an animated preview if the source is incompatible.
-- Application uses window capture. Run a trusted wallpaper in Sucrose, select the wallpaper in NemoFM and choose “Chọn cửa sổ Sucrose”. Only share the intended window. Keep Broadcast open. Switching tabs in NemoFM stops sharing. NemoFM does not launch downloaded executables.
+<a id="domain"></a>
+### B. Stable URL with a Cloudflare domain
 
-Shortcuts are local to the browser. “Use imported MP4” restores your manual video. Check the creator’s broadcast permissions.
+1. Choose a hostname such as `fm.example.com`. Before publishing it, go to **Zero Trust → Access controls → Applications**. Create a [self-hosted Access application](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) for the entire hostname and allow only your broadcast operators' emails.
+2. In [Cloudflare Dashboard](https://dash.cloudflare.com/), open **Networking → Tunnels → Create Tunnel**. Name it `NemoFM`, select Windows x64 and follow the [installation instructions](https://developers.cloudflare.com/tunnel/get-started/) on the host. Run the supplied service command as Administrator. Keep its token private.
+3. Once the tunnel is **Healthy**, publish the hostname with service type **HTTP** and origin **`127.0.0.1:3791`**. Leave the path empty so `/ws`, scripts, fonts and backgrounds load on the same host.
+4. In a private browser window, check that `https://fm.example.com/overlay` requires sign-in. Authenticate and verify that lyrics and the clock advance. If the Link source cannot complete sign-in, capture the authenticated browser window in LIVE Studio.
 
-## Music queue
+<a id="commands"></a>
+## Viewer commands
 
-Use “+ Hàng đợi” on search results or playlists and “Phát hàng đợi” to start. The first two waiting tracks are prepared silently. “Đã tải trước” means the stream has passed the decoder probe. “Bài tiếp” advances immediately. “Đóng” clears this session queue and returns to the paused local station. The separate local request queue also prepares its next two tracks. Run `node web/queue.test.mjs` with the simulation server running to verify transitions at volume zero.
+| Chat message | Result |
+|---|---|
+| `!play Mở Lời boum` | Search YouTube Music and queue a matching original recording. |
+| `!nhac Nguyễn Văn Mười` · `!request Feel It d4vd` | Alternative request commands. Include the artist for a closer match. |
+| `!now` | Show the current track. |
+| `!queue` | Show the next track. |
+| `!remove` · `!huy` | Cancel your pending search or queued track. |
+| `!skip` · `!boqua` | Add a skip vote for the current song. |
+| `!help` | Show a short command list. |
+
+NemoFM displays feedback on the overlay. It uses the unofficial [TikTok LIVE Connector](https://github.com/zerodytrash/TikTok-Live-Connector) and does not post replies to chat.
+
+### Queue rules and defaults
+
+- **One waiting song per viewer**, up to 25 queued tracks. The default request cooldown is 15 seconds. Each song plays for up to six minutes.
+- **Follow + share + 200 likes** moves your song up one place, once per LIVE. Gifts totaling **10 verified coins** move it to **#2**. Position **#1 stays locked**. If your song is already #1 or #2, the boost and coins are preserved.
+- **30 skip messages** advance the track. The same viewer can send multiple messages. Duplicate deliveries of the same message ID count once.
+- The overlay lists the first four songs. A request or promotion outside the top four briefly shows the song's actual position.
+
+<a id="help"></a>
+## Troubleshooting
+
+| Symptom | First check |
+|---|---|
+| No requests | Check **Audience → Connected**, the account name and the YouTube Music queue. Ask for a fresh command after connecting. The local library queue is separate. |
+| Overlay works but audio is silent | Check the host output, remote audio input and LIVE Studio meters. Test after disconnecting Remote Desktop. |
+| Frozen lyrics | Check playback, the tunnel sign-in and WebSocket access to `/ws`. Refresh the Link source. |
+| Track fails to load | Try a second original recording. The first run may download yt-dlp. Some recordings are unavailable in certain regions or require an account. |
+
+## Development
+
+Stop the running instance before rebuilding. Run these checks from the repository root.
+
+~~~powershell
+cargo test --workspace
+cargo test --manifest-path nemo-bridge/Cargo.toml --locked
+npm.cmd test --prefix web
+node --test web/events.test.mjs
+~~~
+
+For a rehearsal, run `.\scripts\start.ps1 -Simulate`. Use port `3792` and `simulation.token`. The simulation uses a separate database and disables real TikTok connections, but shares media files with the live station. Run only one mode at a time.
+
+[Architecture](docs/architecture.md) · [OBS](docs/obs.md) · [QA](docs/verification.md) · [Providers](docs/provider-compatibility.md) · [Credits and licenses](THIRD_PARTY_NOTICES.md)
+
+## License
+
+NemoFM source code is licensed under the [GNU General Public License v3.0 only](LICENSE) (`GPL-3.0-only`). Third-party code, fonts, artwork and music retain their respective licenses. See [third-party notices](THIRD_PARTY_NOTICES.md).
 
