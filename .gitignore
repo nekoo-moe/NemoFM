@@ -6,4 +6,6 @@ web/dist/
 *.token
 *.log
 custom.*
+wallpapers/
+.env*
 

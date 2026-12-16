@@ -91,14 +91,15 @@ function Scene({ s }: { s: Station }) {
       {scene === "custom.jpg" && (
         <img className="photo visible" src={"/custom.jpg?" + s.revision} />
       )}
-      {scene === "custom.mp4" && (
+      {scene.endsWith(".mp4") && (
         <video
           className="photo visible"
           muted
           loop
           autoPlay
           playsInline
-          src={"/custom.mp4?" + s.revision}
+          poster="/rain.jpg"
+          src={"/" + scene + "?" + s.revision}
         />
       )}
       <div className="light" />

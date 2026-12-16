@@ -1,4 +1,5 @@
 import { NemoMusic } from "./NemoMusic";
+import { Sucrose } from "./Sucrose";
 import React, { useEffect, useState } from "react";
 import { Logo, timeline, type Station, type Track } from "./main";
 import { displayTime } from "./clock.ts";
@@ -368,6 +369,20 @@ export function Dashboard({ s, online }: { s: Station; online: boolean }) {
                   await save({ scene: await r.text(), revision: Date.now() });
                 },
               )}
+              <button
+                onClick={() =>
+                  save({ scene: "custom.mp4", revision: Date.now() })
+                }
+              >
+                Use imported MP4
+              </button>
+              <Sucrose
+                stationKey={key}
+                scene={c.scene}
+                apply={async (scene) => {
+                  await save({ scene, revision: Date.now() });
+                }}
+              />
               {select("quality", "Rendering", ["Low", "Balanced", "High"])}
               {num("safe", "Side margins (%)")}
               {check("centered", "Center lyrics")}

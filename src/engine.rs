@@ -580,7 +580,8 @@ impl Engine {
                     "Keep one track enabled"
                 );
                 ensure!(
-                    !new.scene.starts_with("custom.") || Path::new(&new.scene).is_file(),
+                    !new.scene.ends_with(".mp4") && new.scene != "custom.jpg"
+                        || Path::new(&new.scene).is_file(),
                     "Import your scene first"
                 );
                 let old = std::mem::replace(&mut self.station.settings, new);

@@ -71,10 +71,15 @@ impl Settings {
             "Invalid limits"
         );
         ensure!(
-            matches!(
+            (matches!(
                 self.scene.as_str(),
                 "rain" | "amber" | "transit" | "dream" | "custom.jpg" | "custom.mp4"
-            ) && matches!(self.quality.as_str(), "Low" | "Balanced" | "High")
+            ) || self
+                .scene
+                .strip_prefix("wallpapers/")
+                .and_then(|p| p.strip_suffix(".mp4"))
+                .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok_and(|u| u.to_string() == id)))
+                && matches!(self.quality.as_str(), "Low" | "Balanced" | "High")
                 && matches!(
                     self.provider.as_str(),
                     "Local first" | "Local only" | "LRCLIB first" | "LRCLIB only" | "Best sync"

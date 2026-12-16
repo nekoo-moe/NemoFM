@@ -88,6 +88,19 @@ async fn upload(
     if !auth(&h, &b.token) {
         return Err(StatusCode::UNAUTHORIZED);
     }
+    if h.contains_key("x-sucrose") {
+        if body.get(4..8) != Some(b"ftyp") {
+            return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        }
+        tokio::fs::create_dir_all("wallpapers")
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        let name = format!("wallpapers/{}.mp4", uuid::Uuid::new_v4());
+        tokio::fs::write(&name, body)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        return Ok(name);
+    }
     let name = if body.starts_with(&[255, 216, 255]) {
         "custom.jpg"
     } else if body.get(4..8) == Some(b"ftyp") {
@@ -146,6 +159,7 @@ async fn main() -> anyhow::Result<()> {
         )
         .route_service("/custom.jpg", ServeFile::new("custom.jpg"))
         .route_service("/custom.mp4", ServeFile::new("custom.mp4"))
+        .nest_service("/wallpapers", ServeDir::new("wallpapers"))
         .fallback_service(ServeDir::new("web/dist").fallback(ServeFile::new("web/dist/index.html")))
         .with_state(bus);
     let mut engine = engine::Engine::new(sim, snap, ticks, arts)?;

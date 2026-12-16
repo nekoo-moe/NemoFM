@@ -51,3 +51,8 @@ npm.cmd run build --prefix web
 For browser checks, start the simulation with the bundled music, install the matching Chromium with `web\node_modules\.bin\playwright.cmd install chromium`, then run `node web/integration.mjs` and `node web/qa.mjs` from the repository root. These tests change only the simulation database, including volume, queue and imported lyrics. Reset the volume before listening. The optional score generator requires Python, NumPy and SoundFile. Audio is already included.
 
 See [architecture](docs/architecture.md), [OBS setup](docs/obs.md), [QA and limits](docs/verification.md), [provider matrix](docs/provider-compatibility.md) and [credits](THIRD_PARTY_NOTICES.md).
+
+## Sucrose Store
+
+Open Broadcast → Sucrose Store and search for “Pond Rain”. Choose “Tải và dùng” to download and apply an MP4. NemoFM reads the public [Sucrose catalog](https://github.com/Taiizor/Store) on demand. Each page checks eight entries and displays non-adult, directly hosted MP4s only. Downloads are limited to 128 MiB, checked in the browser, and stored under `wallpapers/`. Saved shortcuts are local to this browser. “Use imported MP4” restores the last manual video import. Check the creator’s broadcast permissions for each wallpaper.
+
