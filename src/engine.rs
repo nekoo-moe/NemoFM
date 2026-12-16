@@ -492,30 +492,23 @@ impl Engine {
     fn snapshot(&mut self) -> Result<()> {
         let s = &self.station;
         let c = &s.settings;
-        let mut order = s.queue.clone();
-        let rotation = self.rotation();
-        order.extend(rotation.into_iter().filter(|q| q.id != s.current.id));
-        let next: Vec<_> = order
-            .iter()
-            .take(2)
-            .filter_map(|r| {
-                self.tracks
-                    .iter()
-                    .find(|t| t.id == r.id)
-                    .map(|t| json!({"title":t.title,"name":r.name,"artist":t.artist}))
-            })
-            .collect();
-        let next = if self.youtube.is_some() || !self.upcoming.is_empty() {
-            self.upcoming
+        let (mut next, banner) = requests::visible(&self.upcoming, &self.live.banner);
+        if self.youtube.is_none() && self.upcoming.is_empty() {
+            next = s
+                .queue
                 .iter()
-                .take(2)
-                .map(|q| json!({"title":q.song["title"],"artist":q.song["artist"],"name":q.song["name"].as_str().unwrap_or_default(),"cover":q.song["cover"],"video":q.song["video"]}))
-                .collect()
-        } else {
-            next
-        };
+                .chain(self.rotation().iter().filter(|q| q.id != s.current.id))
+                .take(4)
+                .filter_map(|r| {
+                    self.tracks
+                        .iter()
+                        .find(|t| t.id == r.id)
+                        .map(|t| json!({"title":t.title,"name":r.name,"artist":t.artist}))
+                })
+                .collect();
+        }
         let t = self.current()?;
-        let message = json!({"type":"station","seekable":self.youtube.as_ref().is_none_or(|yt|yt.seekable),"instance":self.instance,"track":t,"duration":self.duration(),"banner":self.live.banner,"cover":self.live.current["cover"],"name":if self.youtube.is_some(){self.live.current["name"].as_str().unwrap_or_default()}else{&s.current.name},"lines":self.lines,"source":self.source,"quality":c.quality,"scene":c.scene,"revision":c.revision,"centered":c.centered,"safe":c.safe,"offset":i64::from(c.offset)+i64::from(*c.offsets.get(&t.id).unwrap_or(&0)),"next":next,"votes":s.votes.len(),"needed":c.needed(s.viewers),"notice":self.notice,"error":self.error});
+        let message = json!({"type":"station","seekable":self.youtube.as_ref().is_none_or(|yt|yt.seekable),"instance":self.instance,"track":t,"duration":self.duration(),"banner":banner,"queueCount":self.upcoming.len(),"cover":self.live.current["cover"],"name":if self.youtube.is_some(){self.live.current["name"].as_str().unwrap_or_default()}else{&s.current.name},"lines":self.lines,"source":self.source,"quality":c.quality,"scene":c.scene,"revision":c.revision,"centered":c.centered,"safe":c.safe,"offset":i64::from(c.offset)+i64::from(*c.offsets.get(&t.id).unwrap_or(&0)),"next":next,"votes":s.votes.len(),"needed":c.needed(s.viewers),"notice":self.notice,"error":self.error});
         self.snap.send_replace(Arc::new(message.to_string()));
         Ok(())
     }

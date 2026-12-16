@@ -18,7 +18,9 @@ Thư giãn cùng NemoFM. Yêu cầu bài hát yêu thích, thưởng thức lờ
 
 **Hướng dẫn cho người xem**
 
-Gõ `!play tên bài` để tìm bản gốc trên YouTube Music. Mỗi người được chờ một bài. Theo dõi, chia sẻ và thả đủ 200 tim để tiến một vị trí, một lần mỗi LIVE. Quà tích đủ 10 xu đưa bài lên vị trí số 2 nếu đang đứng sau. Mỗi bài phát tối đa 6 phút. Gõ `!queue` để xem bài kế tiếp, `!remove` để hủy hoặc `!skip` để bình chọn bỏ qua.
+Gõ `!play tên bài` để tìm bản gốc trên YouTube Music. Mỗi người được chờ một bài. Theo dõi, chia sẻ và thả đủ 200 tim để tiến một vị trí, một lần mỗi LIVE. Bài #1 đã khóa. Mọi lượt nâng hạng chỉ lên tối đa #2. Nếu bài đã ở #1 hoặc #2 thì giữ nguyên lượt và xu. Quà tích đủ 10 xu đưa bài lên vị trí số 2 nếu đang đứng sau. Mỗi bài phát tối đa 6 phút. Gõ `!queue` để xem bài kế tiếp, `!remove` để hủy hoặc `!skip` để bình chọn bỏ qua.
+
+Mục Tiếp theo hiện bốn bài đầu. Khi bài vừa được yêu cầu hoặc nâng hạng nằm ngoài bốn vị trí đó, một dòng tạm thời hiện tên bài, người yêu cầu và thứ hạng hiện tại. Hai bài đầu được tải trước.
 
 ## Cài đặt đề xuất khi xem trước
 

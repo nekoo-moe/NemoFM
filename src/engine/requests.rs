@@ -79,12 +79,16 @@ fn display(v: &Value) -> String {
 }
 fn promote(queue: &mut VecDeque<Pending>, user: &str, credit: &mut Credit) -> Option<usize> {
     let i = queue.iter().position(|p| p.song["user"] == user)?;
+    // The next song is locked. Never spend a boost that cannot move a song.
+    if i < 2 {
+        return None;
+    }
     let song = &mut queue[i].song;
-    let to = if credit.coins >= 10 && i > 1 && song["express"] != true {
+    let to = if credit.coins >= 10 && song["express"] != true {
         credit.coins -= 10;
         song["express"] = json!(true);
         1
-    } else if i > 0 && credit.follow && credit.share && credit.likes >= 200 && !credit.used {
+    } else if credit.follow && credit.share && credit.likes >= 200 && !credit.used {
         credit.used = true;
         i - 1
     } else {
@@ -93,6 +97,34 @@ fn promote(queue: &mut VecDeque<Pending>, user: &str, credit: &mut Credit) -> Op
     let item = queue.remove(i)?;
     queue.insert(to, item);
     Some(to + 1)
+}
+
+// Resolve ranks when the snapshot is sent. An announcement can wait behind
+// other events, while votes or gifts change the actual playback order.
+pub(super) fn visible(queue: &VecDeque<Pending>, notice: &Value) -> (Vec<Value>, Value) {
+    let mut banner = notice.clone();
+    let mut rows = Vec::new();
+    let mut found = false;
+    for (i, p) in queue.iter().enumerate() {
+        let song = &p.song;
+        let focus = banner["video"].is_string() && banner["video"] == song["video"];
+        if focus {
+            found = true;
+            banner["position"] = json!(i + 1);
+        }
+        if i < 4 || focus {
+            rows.push(json!({"position":i+1,"title":song["title"],"artist":song["artist"],
+                "name":song["name"].as_str().unwrap_or_default(),"cover":song["cover"],"video":song["video"],"focus":focus}));
+        }
+    }
+    if banner["video"].is_string() && !found {
+        if banner["kind"] == "song" {
+            banner = Value::Null
+        } else {
+            banner["position"] = Value::Null
+        }
+    }
+    (rows, banner)
 }
 impl Engine {
     pub(super) fn clear_live(&mut self) {
@@ -117,7 +149,8 @@ impl Engine {
             Some("gift") => format!("đã tặng {} xu", v["coins"]),
             _ => return,
         };
-        let item = json!({"kind":v["event"],"name":display(v),"text":text,"position":position,"likes":c.likes.min(200),"coins":c.coins,"share":c.share,"follow":c.follow});
+        let video = position.map(|rank| &self.upcoming[rank - 1].song["video"]);
+        let item = json!({"kind":v["event"],"name":display(v),"text":text,"position":position,"video":video,"likes":c.likes.min(200),"coins":c.coins,"share":c.share,"follow":c.follow});
         if position.is_some() {
             self.live.dirty = true;
             for p in self.upcoming.iter_mut().skip(2) {
@@ -256,6 +289,51 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn next_is_locked_even_with_both_boosts() {
+        let mut q: VecDeque<_> = (1..=3)
+            .map(|n| Pending {
+                song: json!({"user":n.to_string()}),
+                ..Default::default()
+            })
+            .collect();
+        let mut c = Credit {
+            likes: 200,
+            share: true,
+            follow: true,
+            coins: 10,
+            ..Default::default()
+        };
+        assert_eq!(promote(&mut q, "2", &mut c), None);
+        assert_eq!(c.coins, 10);
+        assert_eq!(promote(&mut q, "3", &mut c), Some(2));
+        assert_eq!(promote(&mut q, "3", &mut c), None);
+        assert!(!c.used);
+        assert_eq!(q[0].song["user"], "1");
+    }
+    #[test]
+    fn showcase_tracks_live_rank() {
+        let mut q: VecDeque<_> = (1..=12)
+            .map(|n| Pending {
+                song: json!({"video":n.to_string()}),
+                ..Default::default()
+            })
+            .collect();
+        let notice = json!({"kind":"song","video":"12","position":12});
+        assert_eq!(visible(&q, &Value::Null).0.len(), 4);
+        q.pop_front();
+        let (rows, banner) = visible(&q, &notice);
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[4]["position"], 11);
+        assert_eq!(banner["position"], 11);
+        q.swap(1, 10);
+        let (rows, banner) = visible(&q, &notice);
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[1]["focus"], true);
+        assert_eq!(banner["position"], 2);
+        q.remove(1);
+        assert!(visible(&q, &notice).1.is_null());
+    }
     #[test]
     fn boosts() {
         let mut q: VecDeque<_> = (1..=5)

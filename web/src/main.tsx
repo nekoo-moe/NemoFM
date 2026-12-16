@@ -44,8 +44,11 @@ export type Station = {
   needed: number;
   votes: number;
   banner?: Banner;
+  queueCount?: number;
   cover?: string;
   next: {
+    position?: number;
+    focus?: boolean;
     cover?: string;
     video?: string;
     title: string;
@@ -265,16 +268,39 @@ function Overlay({ s, online }: { s: Station; online: boolean }) {
         </article>
       )}
       {(full || route === "queue") && s.next.length > 0 && (
-        <aside>
+        <aside aria-label="Tiếp theo">
           <div className="eyebrow">
             <Icon path="M3 5h18M3 11h11M3 17h8M17 13l5 3.5-5 3.5z" />
             Tiếp theo
+            {!!s.queueCount && (
+              <span className="waiting">{s.queueCount} bài chờ</span>
+            )}
           </div>
           {s.next.map((q, i) => (
-            <div className="up" key={i}>
-              <small>0{i + 1}</small>
+            <div
+              className={
+                "up" +
+                (q.focus ? " requested" : "") +
+                (i === 4 ? " extra-request" : "")
+              }
+              key={q.video || i}
+            >
+              <small>{String(q.position ?? i + 1).padStart(2, "0")}</small>
               <Cover {...q} />
               <strong>{q.title}</strong>
+              {i === 0 && q.video && (
+                <svg
+                  className="locked"
+                  aria-label="Đã khóa vị trí đầu"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                >
+                  <rect x="3" y="7" width="10" height="8" rx="2" />
+                  <path d="M5 7V5a3 3 0 0 1 6 0v2" />
+                </svg>
+              )}
               <span>{q.name ? "@" + q.name : q.artist}</span>
             </div>
           ))}
