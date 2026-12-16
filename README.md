@@ -1,6 +1,22 @@
 # NemoFM · Night Radio
 
-Local Windows music broadcast, native audio and a 16∶9 OBS stage. See the [1080p capture](docs/screenshots/rain-1080.jpg), [720p capture](docs/screenshots/rain-720.jpg), [Amber Rain](docs/screenshots/amber-1080.jpg) and [studio](docs/screenshots/studio.jpg).
+NemoFM plays music on Windows and turns TikTok LIVE comments into song requests. The browser overlay shows synchronized lyrics, the queue and skip votes in landscape or portrait.
+
+## Two-PC setup
+
+### NemoFM Studio on the local PC
+
+The host controls playback and previews the 16:9 overlay alongside the music library.
+
+![NemoFM Studio showing Dư Âm, the upcoming tracks and playback controls](docs/screenshots/nemofm-local.png)
+
+### TikTok LIVE Studio on the rented PC
+
+The Link source displays the 9:16 overlay through Cloudflare Tunnel. The tunnel carries the visuals. Audio from the local player needs a separate route to the broadcast PC.
+
+![TikTok LIVE Studio preview with portrait lyrics, album artwork, request instructions and the next track](docs/screenshots/tiktok-live-studio.png)
+
+More overlay examples · [1080p](docs/screenshots/rain-1080.jpg) · [720p](docs/screenshots/rain-720.jpg) · [Amber Rain](docs/screenshots/amber-1080.jpg)
 
 ## First run
 
