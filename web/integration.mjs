@@ -33,7 +33,8 @@ try {
   const settings = {
     ...info.settings,
     volume: 0,
-    threshold: 2,
+    threshold: 30,
+    percent: 0,
     cooldown: 0,
     provider: "Local only",
   };
@@ -73,10 +74,10 @@ try {
   await cmd(q[0].user, "!remove");
   assert.equal((await api("info")).queue.length, 0);
   await cmd("linh", "!request " + third.title + " - " + third.artist);
-  await Promise.all([cmd("A", "!skip"), cmd("A", "!boqua")]);
+  for (let n = 0; n < 29; n++) await cmd("A", n === 0 ? "!boqua" : "!skip");
   await wait(200);
-  assert.equal(states.at(-1).votes, 1);
-  await cmd("B", "!skip");
+  assert.equal(states.at(-1).votes, 29);
+  await cmd("A", "!skip");
   await wait(400);
   assert.equal(states.at(-1).track.id, third.id);
   assert.equal(states.at(-1).votes, 0);

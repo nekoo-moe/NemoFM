@@ -42,7 +42,7 @@ impl Default for Settings {
             normalize: true,
             offset: 0,
             offsets: HashMap::new(),
-            threshold: 5,
+            threshold: 30,
             percent: 0,
             capacity: 25,
             max_seconds: 360,
@@ -114,7 +114,7 @@ pub struct Station {
     pub queue: Vec<Request>,
     pub recent: Vec<String>,
     #[serde(skip)]
-    pub votes: HashSet<String>,
+    pub votes: usize,
     #[serde(skip)]
     pub viewers: usize,
     #[serde(skip)]
@@ -141,7 +141,7 @@ impl Station {
             ..Default::default()
         };
         self.last.clear();
-        self.votes.clear();
+        self.votes = 0;
         self.viewers = 0;
         self.queue.retain(|q| q.user.is_empty());
     }
@@ -223,7 +223,8 @@ impl Station {
         };
         match s.aliases.get(&cmd).unwrap_or(&cmd).as_str() {
             "!skip" | "!boqua" => {
-                ensure!(self.votes.insert(user.into()), "Bạn đã bình chọn");
+                // event() already rejects redelivery of the same TikTok message.
+                self.votes = self.votes.saturating_add(1);
                 Ok("Đã ghi nhận phiếu".into())
             }
             "!remove" | "!huy" => {
@@ -323,7 +324,7 @@ impl Station {
         }
     }
     pub fn change(&mut self, r: Request) {
-        self.votes.clear();
+        self.votes = 0;
         if !self.current.id.is_empty() {
             self.recent.insert(0, self.current.id.clone());
             self.recent.truncate(2)
@@ -407,9 +408,15 @@ mod tests {
     #[test]
     fn votes() {
         let mut s = Station::default();
-        assert!(s.command("1", "", "!skip", &[]).is_ok());
-        assert!(s.command("1", "", "!boqua", &[]).is_err());
+        for id in 1..=30 {
+            let message = serde_json::json!({"event":"chat","user":"1","id":id.to_string()});
+            assert!(s.event(&message));
+            assert!(!s.event(&message));
+            s.command("1", "", if id == 30 { "!boqua" } else { "!skip" }, &[])
+                .unwrap();
+            assert_eq!(s.votes >= s.settings.needed(0), id == 30);
+        }
         s.change(Request::default());
-        assert!(s.votes.is_empty())
+        assert_eq!(s.votes, 0)
     }
 }

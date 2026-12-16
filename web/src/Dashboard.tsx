@@ -551,7 +551,11 @@ export function Dashboard({ s, online }: { s: Station; online: boolean }) {
                   />
                 </label>
               ))}
-              {num("threshold", "Minimum votes")}
+              {num("threshold", "Số tin nhắn !skip để chuyển bài")}
+              <p>
+                Một người có thể gửi nhiều lần. Mỗi tin nhắn chỉ được tính một
+                lần.
+              </p>
               {num("percent", "Viewer percentage")}
               {num("capacity", "Queue limit")}
               <p>Giới hạn phát · 6 phút mỗi bài</p>

@@ -83,11 +83,14 @@ export function Verse({ s, time }: { s: Station; time: number }) {
     // Fit actual glyphs once per line, never during the word sweep.
     function fit() {
       line.style.removeProperty("font-size");
-      const limit = window.innerWidth * 0.089;
+      const portrait = matchMedia("(orientation: portrait)").matches;
+      const limit = portrait
+        ? Math.min(innerWidth * 0.254, innerHeight * 0.145)
+        : innerWidth * 0.089;
       if (line.scrollHeight <= limit && line.scrollWidth <= line.clientWidth)
         return;
       let lo = 1.45,
-        hi = 4.05;
+        hi = portrait ? 6.25 : 4.05;
       for (let step = 0; step < 8; step++) {
         const size = (lo + hi) / 2;
         line.style.fontSize = size + "vw";

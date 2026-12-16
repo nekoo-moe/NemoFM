@@ -225,7 +225,7 @@ impl Engine {
     }
     fn begin(&mut self) -> Result<()> {
         self.instance = uuid::Uuid::new_v4().to_string();
-        self.station.votes.clear();
+        self.station.votes = 0;
         self.notice.clear();
         self.position = self.position.min(self.duration());
         self.art
@@ -405,7 +405,7 @@ impl Engine {
         self.youtube = Some(playback);
         self.preload.clear();
         self.instance = uuid::Uuid::new_v4().to_string();
-        self.station.votes.clear();
+        self.station.votes = 0;
         self.notice.clear();
         self.error.clear();
         self.lyrics()?;
@@ -508,7 +508,7 @@ impl Engine {
                 .collect();
         }
         let t = self.current()?;
-        let message = json!({"type":"station","seekable":self.youtube.as_ref().is_none_or(|yt|yt.seekable),"instance":self.instance,"track":t,"duration":self.duration(),"banner":banner,"queueCount":self.upcoming.len(),"cover":self.live.current["cover"],"name":if self.youtube.is_some(){self.live.current["name"].as_str().unwrap_or_default()}else{&s.current.name},"lines":self.lines,"source":self.source,"quality":c.quality,"scene":c.scene,"revision":c.revision,"centered":c.centered,"safe":c.safe,"offset":i64::from(c.offset)+i64::from(*c.offsets.get(&t.id).unwrap_or(&0)),"next":next,"votes":s.votes.len(),"needed":c.needed(s.viewers),"notice":self.notice,"error":self.error});
+        let message = json!({"type":"station","seekable":self.youtube.as_ref().is_none_or(|yt|yt.seekable),"instance":self.instance,"track":t,"duration":self.duration(),"banner":banner,"queueCount":self.upcoming.len(),"cover":self.live.current["cover"],"name":if self.youtube.is_some(){self.live.current["name"].as_str().unwrap_or_default()}else{&s.current.name},"lines":self.lines,"source":self.source,"quality":c.quality,"scene":c.scene,"revision":c.revision,"centered":c.centered,"safe":c.safe,"offset":i64::from(c.offset)+i64::from(*c.offsets.get(&t.id).unwrap_or(&0)),"next":next,"votes":s.votes,"needed":c.needed(s.viewers),"notice":self.notice,"error":self.error});
         self.snap.send_replace(Arc::new(message.to_string()));
         Ok(())
     }
@@ -659,9 +659,7 @@ impl Engine {
                 self.notice = result.unwrap_or_else(|e| e.to_string());
                 self.notice_at = Instant::now();
                 self.log(&self.notice)?;
-                if vote
-                    && self.station.votes.len()
-                        >= self.station.settings.needed(self.station.viewers)
+                if vote && self.station.votes >= self.station.settings.needed(self.station.viewers)
                 {
                     if self.youtube.is_some() {
                         self.next_song().await?

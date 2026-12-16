@@ -1,0 +1,236 @@
+/* Vertical broadcast. Use height caps to leave space for five queue rows on shorter phones. */
+@media (orientation: portrait) {
+  .stage {
+    --soft: #f6f8ffe6;
+    --accent: #ffc38b;
+    text-shadow: 0 0.12em 0.42em #00142669;
+  }
+  .shade {
+    background:
+      linear-gradient(
+        180deg,
+        #04122752,
+        transparent 16%,
+        transparent 49%,
+        #03132438 57%,
+        #03101c84 77%,
+        #03101ca8
+      ),
+      radial-gradient(ellipse at 0 34%, #03142565, transparent 78%);
+  }
+  .shade:after {
+    display: none;
+  }
+  header {
+    top: 4.6%;
+    font-size: min(2.85vw, 1.8vh);
+  }
+  .logo {
+    font-size: 1.54em;
+    letter-spacing: 0.16em;
+    gap: 0.34em;
+  }
+  .station,
+  time {
+    margin-left: 0.85em;
+    padding-left: 0.85em;
+  }
+  .air,
+  .eyebrow {
+    font-size: min(2.6vw, 1.65vh);
+    letter-spacing: 0.13em;
+    gap: 0.55em;
+  }
+  .air b {
+    height: 1.35vw;
+    width: 1.35vw;
+  }
+  .eyebrow svg {
+    width: 1.25em;
+    height: 1.25em;
+  }
+  .notice,
+  .activity {
+    top: 10.6%;
+    max-width: calc(100% - 2 * var(--edge));
+    font-size: min(3.25vw, 2vh);
+  }
+  .activity {
+    gap: 2.4vw;
+    line-height: 1.35;
+  }
+  .activity:before {
+    opacity: 0.46;
+    inset: -5vw;
+  }
+  .activity img {
+    width: min(13vw, 7.5vh);
+    height: min(13vw, 7.5vh);
+    border-radius: 0.9vw;
+  }
+  .activity .found {
+    font-size: min(4vw, 2.3vh);
+    -webkit-line-clamp: 1;
+  }
+  .activity small {
+    font-size: min(2.9vw, 1.75vh);
+  }
+  .verse,
+  .verse.centered {
+    left: var(--edge);
+    width: calc(100% - 2 * var(--edge));
+    top: 35.8%;
+  }
+  .current {
+    font-size: min(6.25vw, 4.05vh);
+    min-height: 1.3em;
+    line-height: 1.31;
+    letter-spacing: -0.022em;
+    text-shadow: 0 0.08em 0.36em #0012266b;
+  }
+  .neighbor,
+  .subline,
+  .break {
+    font-size: min(3.55vw, 2.18vh);
+    opacity: 0.78;
+    color: white;
+  }
+  .prior {
+    bottom: calc(100% + 1.35vh);
+    opacity: 0.64;
+  }
+  .following {
+    top: calc(100% + 1.35vh);
+  }
+  .faint {
+    margin-top: 0.72vh;
+    opacity: 0.53;
+  }
+  .subline {
+    color: var(--accent);
+    opacity: 1;
+  }
+  .record {
+    width: auto;
+    right: var(--edge);
+    top: 56.8%;
+    height: 8.1%;
+    bottom: auto;
+    gap: 3vw;
+  }
+  .record img {
+    width: min(15vw, 8.1vh);
+    border-radius: 1vw;
+  }
+  .track {
+    font-size: min(4.35vw, 2.74vh);
+    gap: 2vw;
+  }
+  .artist {
+    font-size: min(3.15vw, 1.95vh);
+    margin-top: 0.27vh;
+  }
+  .progress {
+    font-size: min(2.6vw, 1.6vh);
+    gap: 1.85vw;
+    margin-top: 0.74vh;
+    font-variant-numeric: tabular-nums;
+  }
+  .progress > div {
+    height: 0.26vh;
+  }
+  .meter {
+    height: 2vh;
+    gap: 0.32vw;
+  }
+  .meter i {
+    width: 0.36vw;
+  }
+  aside,
+  aside:has(.up:nth-child(5)) {
+    top: 67%;
+    bottom: auto;
+    left: var(--edge);
+    width: auto;
+    gap: 0.44vh;
+  }
+  aside .eyebrow {
+    margin-bottom: 0.36vh;
+    height: 2.1vh;
+  }
+  .waiting,
+  .up small,
+  .up span {
+    font-size: min(2.9vw, 1.72vh);
+  }
+  .up {
+    gap: 2.15vw;
+    font-size: min(3.35vw, 2.06vh);
+    min-height: 3.32vh;
+  }
+  .up img {
+    height: min(6.25vw, 3.32vh);
+    width: min(6.25vw, 3.32vh);
+    border-radius: 0.5vw;
+  }
+  .up small {
+    min-width: 4.15vw;
+    color: #eef4ffcd;
+  }
+  .up .locked {
+    height: 2.7vw;
+    width: 2.7vw;
+  }
+  .up span {
+    max-width: 28%;
+  }
+  .extra-request {
+    top: calc(100% + 0.32vh);
+    padding-top: 0.3vh;
+  }
+  footer {
+    height: 9.4%;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 1.16vh;
+    font-size: min(2.88vw, 1.74vh);
+  }
+  footer > svg,
+  .vote > svg {
+    display: none;
+  }
+  .request-help {
+    font-size: min(2.68vw, 1.62vh);
+    letter-spacing: -0.012em;
+  }
+  footer b {
+    margin: 0;
+  }
+  .vote {
+    margin-left: 0;
+    width: 100%;
+    font-size: min(3.18vw, 1.88vh);
+    font-variant-numeric: tabular-nums;
+  }
+  .marks {
+    flex: 1;
+    gap: 0.6vw;
+    margin: 0 1.4vw;
+  }
+  .marks i {
+    flex: 1;
+    height: 0.48vh;
+    border-radius: 0.2vh;
+  }
+}
+@media (orientation: portrait) and (min-aspect-ratio: 3/4) {
+  .up,
+  .record,
+  .activity {
+    gap: 1.15vw;
+  }
+  .up small {
+    min-width: 2.8vw;
+  }
+}

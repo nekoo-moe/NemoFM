@@ -141,7 +141,7 @@ try {
     ...before.settings,
     volume: 12,
     provider: "Best sync",
-    threshold: 5,
+    threshold: 30,
     percent: 0,
     cooldown: 15,
     capacity: 25,
@@ -176,9 +176,9 @@ try {
   ];
   for (let t = 72; t < 870; t += 64) {
     const i = (8 + (t - 72) / 64) % people.length;
-    for (let v = 0; v < 5; v++)
+    for (let v = 0; v < settings.threshold; v++)
       actions.push([
-        t + v * 2,
+        t + v / 3,
         async () => {
           if (clock.playing && wasPlaying && elapsed() - changedAt > 30)
             await emit("chat", (i + v + 4) % people.length, {

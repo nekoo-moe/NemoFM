@@ -12,6 +12,7 @@ import "@fontsource/be-vietnam-pro/700.css";
 import { Verse, paintWords } from "./Verse";
 import "./lyrics.css";
 import "./stage.css";
+import "./portrait.css";
 export type Track = {
   id: string;
   title: string;
@@ -309,16 +310,22 @@ function Overlay({ s, online }: { s: Station; online: boolean }) {
       {full && (
         <footer>
           <Icon path="M8 17V5l12-2v12M8 9l12-2M8 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 15a3 3 0 1 1-6 0 3 3 0 0 1 6 0" />
-          <b>!play</b> tên bài · Theo dõi + chia sẻ + 200 tim ↑1 · 10 xu → #2
+          <span className="request-help">
+            <b>!play</b> tên bài · Theo dõi + chia sẻ + 200 tim ↑1 · 10 xu → #2
+          </span>
           <div className="vote">
             <Icon path="M5 5l10 7-10 7zM19 5v14" />
-            Bình chọn bỏ qua <b>!skip</b>
+            <span>
+              Gửi <b>!skip</b> để chuyển bài
+            </span>
             <div className="marks">
               {Array.from({ length: Math.min(10, s.needed) }, (_, i) => (
                 <i
                   key={i}
                   className={
-                    i / Math.min(10, s.needed) < s.votes / s.needed ? "lit" : ""
+                    (i + 1) / Math.min(10, s.needed) <= s.votes / s.needed
+                      ? "lit"
+                      : ""
                   }
                 />
               ))}

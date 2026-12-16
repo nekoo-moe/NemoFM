@@ -22,7 +22,7 @@ const initial = {
   volume: 0,
   scene: "rain",
   quality: "Balanced",
-  threshold: 5,
+  threshold: 30,
   provider: "Local only",
   cooldown: 0,
 };
